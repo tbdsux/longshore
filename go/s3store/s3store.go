@@ -9,6 +9,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/aws/aws-sdk-go-v2/service/s3/types"
+	"github.com/aws/smithy-go"
 	longshore "github.com/tbdsux/longshore/go"
 )
 
@@ -51,11 +52,41 @@ func (s store) Complete(ctx context.Context, key, multipartID string, parts []lo
 		completed[i] = types.CompletedPart{PartNumber: &parts[i].Number, ETag: &parts[i].ETag}
 	}
 
-	_, err := s.client.CompleteMultipartUpload(ctx, &s3.CompleteMultipartUploadInput{
-		Bucket: s.bucket, Key: &key, UploadId: &multipartID, MultipartUpload: &types.CompletedMultipartUpload{Parts: completed},
-	}, plain)
+	err := s.complete(ctx, key, multipartID, completed)
+	// A late copy replaced a part. With a KMS key, even the same bytes get another ETag.
+	if failure, ok := errors.AsType[smithy.APIError](err); ok && failure.ErrorCode() == "InvalidPart" {
+		if completed, err = s.currentParts(ctx, key, multipartID); err == nil {
+			err = s.complete(ctx, key, multipartID, completed)
+		}
+	}
 
 	return ignoreGone(err)
+}
+
+func (s store) complete(ctx context.Context, key, multipartID string, parts []types.CompletedPart) error {
+	_, err := s.client.CompleteMultipartUpload(ctx, &s3.CompleteMultipartUploadInput{
+		Bucket: s.bucket, Key: &key, UploadId: &multipartID, MultipartUpload: &types.CompletedMultipartUpload{Parts: parts},
+	}, plain)
+
+	return err
+}
+
+func (s store) currentParts(ctx context.Context, key, multipartID string) ([]types.CompletedPart, error) {
+	var parts []types.CompletedPart
+
+	pages := s3.NewListPartsPaginator(s.client, &s3.ListPartsInput{Bucket: s.bucket, Key: &key, UploadId: &multipartID})
+	for pages.HasMorePages() {
+		page, err := pages.NextPage(ctx, plain)
+		if err != nil {
+			return nil, err
+		}
+
+		for _, part := range page.Parts {
+			parts = append(parts, types.CompletedPart{PartNumber: part.PartNumber, ETag: part.ETag})
+		}
+	}
+
+	return parts, nil
 }
 
 func (s store) Size(ctx context.Context, key string) (int64, error) {

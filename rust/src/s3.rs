@@ -39,6 +39,46 @@ impl S3Store {
     pub fn new(client: Client, bucket: impl Into<String>) -> Self {
         Self { client, bucket: bucket.into() }
     }
+
+    /// Returns false if S3 has other parts than these.
+    async fn try_complete(
+        &self,
+        key: &str,
+        multipart_id: &str,
+        parts: Vec<CompletedPart>,
+    ) -> Result<bool, StoreError> {
+        let parts = CompletedMultipartUpload::builder().set_parts(Some(parts)).build();
+        let request = self.client.complete_multipart_upload().bucket(&self.bucket).key(key);
+        let request = request.upload_id(multipart_id).multipart_upload(parts).customize();
+        let result = request.config_override(no_checksums()).send().await;
+
+        if result.as_ref().is_err_and(|error| error.code() == Some("InvalidPart")) {
+            return Ok(false);
+        }
+
+        unless_gone(result).map(|()| true)
+    }
+
+    async fn current_parts(
+        &self,
+        key: &str,
+        multipart_id: &str,
+    ) -> Result<Vec<CompletedPart>, StoreError> {
+        let request = self.client.list_parts().bucket(&self.bucket).key(key);
+        let mut found = request.upload_id(multipart_id).into_paginator().items().send();
+        let mut parts = Vec::new();
+
+        while let Some(part) = found.next().await {
+            let part = part.map_err(failed)?;
+            parts.push(completed(part.part_number, part.e_tag));
+        }
+
+        Ok(parts)
+    }
+}
+
+fn completed(number: Option<i32>, etag: Option<String>) -> CompletedPart {
+    CompletedPart::builder().set_part_number(number).set_e_tag(etag).build()
 }
 
 impl Store for S3Store {
@@ -71,14 +111,20 @@ impl Store for S3Store {
         multipart_id: &str,
         parts: &[Part],
     ) -> Result<(), StoreError> {
-        let parts = parts
-            .iter()
-            .map(|p| CompletedPart::builder().part_number(p.number).e_tag(&p.etag).build());
-        let parts = CompletedMultipartUpload::builder().set_parts(Some(parts.collect())).build();
-        let request = self.client.complete_multipart_upload().bucket(&self.bucket).key(key);
-        let request = request.upload_id(multipart_id).multipart_upload(parts).customize();
+        let saved = parts.iter().map(|p| completed(Some(p.number), Some(p.etag.clone()))).collect();
 
-        unless_gone(request.config_override(no_checksums()).send().await)
+        if self.try_complete(key, multipart_id, saved).await? {
+            return Ok(());
+        }
+
+        // A late copy replaced a part. With a KMS key, even the same bytes get another ETag.
+        let current = self.current_parts(key, multipart_id).await?;
+
+        if !self.try_complete(key, multipart_id, current).await? {
+            return Err("S3 refused the parts that it listed".into());
+        }
+
+        Ok(())
     }
 
     async fn size(&self, key: &str) -> Result<Option<u64>, StoreError> {

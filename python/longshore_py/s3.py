@@ -50,12 +50,19 @@ class S3Store:
     async def complete(self, key: str, multipart_id: str, parts: list[Part]) -> None:
         """Makes the object visible. Succeeds if the multipart upload no longer exists."""
         s3 = await self._s3()
+        upload = {"Bucket": self._bucket, "Key": key, "UploadId": multipart_id}
         listed = [{"PartNumber": part["number"], "ETag": part["etag"]} for part in parts]
 
         try:
-            await s3.complete_multipart_upload(
-                Bucket=self._bucket, Key=key, UploadId=multipart_id, MultipartUpload={"Parts": listed}
-            )
+            try:
+                await s3.complete_multipart_upload(**upload, MultipartUpload={"Parts": listed})
+            except ClientError as error:
+                _ignore(error, "InvalidPart")
+                # A late copy replaced a part. With a KMS key, even the same bytes get another ETag.
+                pages = s3.get_paginator("list_parts").paginate(**upload)
+                current = [part async for page in pages for part in page.get("Parts", [])]
+                listed = [{"PartNumber": part["PartNumber"], "ETag": part["ETag"]} for part in current]
+                await s3.complete_multipart_upload(**upload, MultipartUpload={"Parts": listed})
         except ClientError as error:
             _ignore(error, "NoSuchUpload")
 

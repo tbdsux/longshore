@@ -4,6 +4,7 @@ import http from "node:http";
 import { DatabaseSync } from "node:sqlite";
 import {
   AbortMultipartUploadCommand, GetObjectCommand, HeadObjectCommand, ListMultipartUploadsCommand, PutObjectCommand, S3Client,
+  UploadPartCommand,
 } from "@aws-sdk/client-s3";
 import { ContainerClient } from "@azure/storage-blob";
 import { Redis } from "ioredis";
@@ -153,9 +154,11 @@ interface Files {
   replace(key: string, body: Buffer): Promise<unknown>;
 }
 
+const s3Client = () => new S3Client({ region: process.env.AWS_REGION!, endpoint: process.env.S3_ENDPOINT!, forcePathStyle: true });
+
 function s3Files(): Files {
   const Bucket = process.env.S3_BUCKET!;
-  const s3 = new S3Client({ region: process.env.AWS_REGION!, endpoint: process.env.S3_ENDPOINT!, forcePathStyle: true });
+  const s3 = s3Client();
 
   return {
     async read(Key) {
@@ -391,4 +394,10 @@ export async function dropParts(id: string): Promise<void> {
 
 export async function replaceObject(id: string, body: Buffer): Promise<void> {
   await files.replace((await row(id)).object_key, body);
+}
+
+/** Sends a part to S3 again, like a request whose copy arrives late. */
+export async function replacePart(id: string, PartNumber: number, Body: Buffer): Promise<void> {
+  const { object_key: Key, multipart_id: UploadId } = await row(id);
+  await s3Client().send(new UploadPartCommand({ Bucket: process.env.S3_BUCKET!, Key, UploadId, PartNumber, Body }));
 }

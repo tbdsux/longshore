@@ -4,7 +4,7 @@ import * as tus from "tus-js-client";
 import { afterAll, describe, expect, test } from "vitest";
 import {
   cancel, cleanup, close, create, db, dropParts, events, finish, head, idOf, KEEPS_PARTS, MB, metadata, mp4, multipartExists, nextUrl, object,
-  objectType, openPatch, patch, progress, replaceObject, row, send, servers, sha256, sleep, start, STATE, STORE,
+  objectType, openPatch, patch, progress, replaceObject, replacePart, row, send, servers, sha256, sleep, start, STATE, STORE,
   stream, until,
 } from "./helpers.ts";
 
@@ -205,6 +205,18 @@ describe("finish", () => {
     const res = await finish(id);
     expect([res.status, res.code]).toEqual([410, "expired"]);
     expect(await events(id)).toEqual(["start:alice", "failed:expired"]);
+  });
+
+  test.runIf(STORE === "s3")("works after a late copy replaced a part", async () => {
+    const file = mp4(PART + 1000);
+    const id = await start({ size: file.length });
+    expect((await patch(id, 0, file)).offset).toBe(file.length);
+    // With a KMS key, even the same bytes get another ETag. Without one, that takes other bytes.
+    const late = Buffer.from(file.subarray(0, PART));
+    late.write("late", PART - 4);
+    await replacePart(id, 1, late);
+    expect((await finish(id)).status).toBe(200);
+    expect(await object(id)).toBe(sha256(Buffer.concat([late, file.subarray(PART)])));
   });
 });
 

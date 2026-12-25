@@ -11,7 +11,7 @@ Keep the bucket or container private, whichever [store](/guides/storage/) you us
 
 ### S3
 
-The server needs four actions on the upload prefix, and no access to the rest of the bucket:
+The server needs five actions on the upload prefix, and no access to the rest of the bucket:
 
 ```json
 {
@@ -19,7 +19,13 @@ The server needs four actions on the upload prefix, and no access to the rest of
   "Statement": [
     {
       "Effect": "Allow",
-      "Action": ["s3:PutObject", "s3:GetObject", "s3:DeleteObject", "s3:AbortMultipartUpload"],
+      "Action": [
+        "s3:PutObject",
+        "s3:GetObject",
+        "s3:DeleteObject",
+        "s3:AbortMultipartUpload",
+        "s3:ListMultipartUploadParts"
+      ],
       "Resource": "arn:aws:s3:::YOUR_BUCKET/uploads/*"
     }
   ]
@@ -35,6 +41,9 @@ returning `storage_failed`, also allow `s3:ListBucket` on the bucket:
 ```
 
 A bucket that uses a KMS key also needs `kms:GenerateDataKey` and `kms:Decrypt` on that key.
+
+`s3:ListMultipartUploadParts` is for the rare upload where S3 received the same part twice. With a KMS key, the second copy
+gets another ETag, and Longshore has to ask S3 for it before it can complete the file.
 
 ### Google Cloud Storage
 

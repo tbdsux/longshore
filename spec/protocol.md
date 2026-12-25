@@ -203,6 +203,8 @@ share one store, so what each store writes is part of the protocol:
 | Abort | `AbortMultipartUpload` | `DELETE /key?uploadId` | Commit an empty list with `If-None-Match: *`, then delete the blob | Nothing | Delete `<key>.part` |
 
 - Completing twice, aborting twice and deleting a missing object all succeed.
+- If S3 refuses to complete with `InvalidPart`, a late copy replaced a part after its ETag was saved. With a KMS key, even the
+  same bytes get another ETag. The server then asks for the current ETags with `ListParts` and completes once more with those.
 - Google Cloud Storage uses its XML API, because only that one has multipart uploads.
 - Azure needs the content type when the upload completes, so `multipart_id` carries it.
 - Dropbox needs the size of the file when the upload completes, so each `etag` carries the bytes so far. A part that it
