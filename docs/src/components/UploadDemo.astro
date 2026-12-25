@@ -1,0 +1,138 @@
+---
+// A 500 MB file as a stack of containers, one per 8 MB part. It follows spec/protocol.md: 48 MB chunks, parts that were
+// stored stay stored, and finish is repeated until onStored succeeds.
+const PARTS = 63;
+const COLUMNS = 9;
+const ROWS = 7;
+// What people see without JavaScript, or before it runs: an upload that lost its connection.
+const DROPPED_AT = 25;
+const place = (i: number) => `grid-area: ${ROWS - Math.floor(i / COLUMNS)} / ${(i % COLUMNS) + 1}`;
+---
+
+<upload-demo data-dropped-at={DROPPED_AT}>
+  <p class="file"><strong>interview.mp4</strong> <span>500 MB</span></p>
+  <div class="stack" aria-hidden="true">
+    {Array.from({ length: PARTS }, (_, i) => <i style={place(i)} class:list={{ stored: i < DROPPED_AT }} />)}
+  </div>
+  <p class="summary"><strong data-stored>200 MB</strong> stored. <span role="status" data-status>The connection dropped.</span></p>
+  <ol class="log" aria-label="Requests" data-log>
+    <li><code>PATCH from 192 MB</code> <span>connection lost</span></li>
+  </ol>
+  <div class="buttons" hidden>
+    <button type="button" data-main>Reconnect</button>
+    <button type="button" data-fail aria-pressed="false">Make onStored fail once</button>
+  </div>
+</upload-demo>
+
+<script>
+  import "./upload-demo.ts";
+</script>
+
+<style>
+  upload-demo {
+    display: block;
+  }
+  p {
+    margin: 0;
+  }
+  .file {
+    display: flex;
+    justify-content: space-between;
+    color: var(--sl-color-gray-2);
+  }
+  strong {
+    color: var(--sl-color-white);
+  }
+  .stack {
+    display: grid;
+    grid-template-columns: repeat(9, 1fr);
+    gap: 3px;
+    margin-block: 0.75rem 1rem;
+    padding-bottom: 4px;
+    border-bottom: 4px solid var(--sl-color-white);
+  }
+  .stack i {
+    aspect-ratio: 2.3;
+    border: 1px solid var(--sl-color-gray-5);
+  }
+  /* Corrugated steel. */
+  .stack i:is(.stored, .sending, .lost) {
+    border-color: transparent;
+    background: repeating-linear-gradient(90deg, rgb(0 0 0 / 0.16) 0 1px, transparent 1px 5px) var(--paint);
+  }
+  .stack i.stored {
+    --paint: var(--stored);
+  }
+  .stack i.sending {
+    --paint: var(--lamp);
+  }
+  .stack i.lost {
+    --paint: var(--flag-red);
+  }
+  .summary {
+    min-height: 3.3em; /* Two lines, so the buttons don't move when the text changes. */
+    line-height: 1.65;
+  }
+  .log {
+    height: 9.75rem;
+    margin: 0 0 1rem;
+    padding: 0.5rem 0;
+    overflow: hidden;
+    list-style: none;
+    font-size: 0.9375rem;
+    border-block: 1px solid var(--sl-color-gray-5);
+  }
+  .log :global(li) {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    line-height: 1.75rem;
+    white-space: nowrap;
+  }
+  .log :global(code) {
+    font-family: var(--__sl-font-mono);
+    color: var(--sl-color-white);
+  }
+  @media (min-width: 40rem) {
+    .summary {
+      min-height: 0;
+      margin-bottom: 1rem;
+    }
+  }
+  .buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+  }
+  .buttons[hidden] {
+    display: none;
+  }
+  button {
+    padding: 0.5rem 1rem;
+    border: 1px solid var(--sl-color-gray-4);
+    border-radius: 3px;
+    background: none;
+    color: var(--sl-color-white);
+    font: inherit;
+    font-size: 0.9375rem;
+    cursor: pointer;
+  }
+  button[data-main] {
+    min-width: 11.5rem;
+    background: var(--sl-color-white);
+    border-color: var(--sl-color-white);
+    color: var(--sl-color-black);
+  }
+  button:hover:not(:disabled) {
+    border-color: var(--sl-color-white);
+  }
+  button[aria-pressed="true"] {
+    background: var(--flag-red);
+    border-color: var(--flag-red);
+    color: #fff;
+  }
+  button:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+</style>

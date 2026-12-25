@@ -1,0 +1,172 @@
+---
+title: Browser client and framework hooks
+description: Upload from React, Vue, Svelte, Solid or plain TypeScript, with progress, pause, resume and typed errors.
+---
+
+import { Tabs, TabItem } from "@astrojs/starlight/components";
+
+The client is part of the `longshore` npm package and works with every server.
+
+## React, Vue, Svelte and Solid
+
+Create the hook once, outside your components. Then call it with a route name while a component is set up:
+
+<Tabs syncKey="framework">
+<TabItem label="React">
+```tsx
+import { createUploadHook } from "longshore/react";
+import type { Uploads } from "@/lib/uploads";
+
+const useUpload = createUploadHook<Uploads>({ endpoint: "/api/upload" });
+
+function VideoPicker() {
+  const { upload, progress, status, error, pause, resume, cancel } = useUpload("video");
+
+  return <progress value={progress} />;
+}
+```
+
+`progress`, `status` and `error` are plain values. Needs React 18 or later.
+</TabItem>
+<TabItem label="Vue">
+```vue
+<script lang="ts">
+import { createUploadHook } from "longshore/vue";
+import type { Uploads } from "@/lib/uploads";
+
+const useUpload = createUploadHook<Uploads>({ endpoint: "/api/upload" });
+</script>
+
+<script setup lang="ts">
+const { upload, progress, status, error, pause, resume, cancel } = useUpload("video");
+</script>
+
+<template>
+  <progress :value="progress" />
+</template>
+```
+
+`progress`, `status` and `error` are refs, so read `progress.value` in scripts. Needs Vue 3.
+</TabItem>
+<TabItem label="Svelte">
+```svelte
+<script module lang="ts">
+  import { createUploadHook } from "longshore/svelte";
+  import type { Uploads } from "$lib/uploads";
+
+  const useUpload = createUploadHook<Uploads>({ endpoint: "/api/upload" });
+</script>
+
+<script lang="ts">
+  const { upload, progress, status, error, pause, resume, cancel } = useUpload("video");
+</script>
+
+<progress value={$progress}></progress>
+```
+
+`progress`, `status` and `error` are stores, so read them with a `$` in front. Needs Svelte 4 or later. In Svelte 4, write
+`<script context="module" lang="ts">`.
+</TabItem>
+<TabItem label="Solid">
+```tsx
+import { createUploadHook } from "longshore/solid";
+import type { Uploads } from "~/lib/uploads";
+
+const useUpload = createUploadHook<Uploads>({ endpoint: "/api/upload" });
+
+function VideoPicker() {
+  const { upload, progress, status, error, pause, resume, cancel } = useUpload("video");
+
+  return <progress value={progress()} />;
+}
+```
+
+`progress`, `status` and `error` are accessors, so call them to read them. Works with Solid 1 and 2.
+</TabItem>
+</Tabs>
+
+The hook returns the same names in every framework:
+
+| Value | Meaning |
+| --- | --- |
+| `upload(file, input)` | Starts the upload and resolves with what `onStored` returned |
+| `progress` | From 0 to 1, ready for a `<progress>` element |
+| `status` | `idle`, `uploading`, `paused`, `finishing`, `done` or `error` |
+| `error` | Why the last upload stopped, or `null` |
+| `pause()`, `resume()` | Stop and continue. A pause can lose up to 8 MB of progress |
+| `cancel()` | Ends the upload and deletes what was stored |
+
+The values describe the newest upload of the hook. If an earlier one is still running, `pause`, `resume` and `cancel` act on
+it too.
+
+`finishing` means that every byte has arrived and `onStored` is running.
+
+For several files at once, give each file its own component with its own hook.
+
+## Without a framework
+
+```ts
+import { createUploadClient } from "longshore/client";
+import type { Uploads } from "@/lib/uploads";
+
+const client = createUploadClient<Uploads>({ endpoint: "/api/upload" });
+
+const handle = client.upload("video", file, { projectId }, ({ status, progress }) => {
+  console.log(status, progress);
+});
+const { fileId } = await handle.result;
+```
+
+`handle` also has `pause`, `resume`, `cancel` and `state`.
+
+## Errors
+
+`upload` rejects with an `UploadError`, and its `code` says why. The client has already retried whatever could be
+retried, so an error means the upload stopped.
+
+| Code | Meaning |
+| --- | --- |
+| `too_large`, `type_not_allowed`, `invalid_input` | The file or input isn't allowed. Usually found before anything is sent |
+| `unauthorized`, `forbidden` | `authorize` rejected the user |
+| `network` | No connection for about a minute, or an answer that isn't from Longshore. The message says which |
+| `callback_failed`, `storage_failed`, `busy`, `locked` | The server kept failing. Its log has the cause |
+| `cancelled` | `cancel()` was called |
+
+```ts
+import { UploadError } from "longshore/client";
+
+try {
+  await upload(file, { projectId });
+} catch (error) {
+  if (error instanceof UploadError && error.code === "too_large") showUpgradePrompt();
+}
+```
+
+After `network` or a server failure, calling `upload` again with the same file and input continues where it stopped.
+
+## Resuming after a refresh
+
+The client keeps the upload's ID in `localStorage`. When the user picks the same file for the same route and input, the
+upload continues. In a browser that blocks storage, uploads still work but start over after a refresh.
+
+While the browser is offline, the client waits for it to come back and doesn't give up.
+
+## Options
+
+`createUploadHook`, in every framework, and `createUploadClient` take these:
+
+| Option | Default | Use |
+| --- | --- | --- |
+| `endpoint` | Required | Where the server is mounted |
+| `headers` | None | An object, or a function that runs before each request and may be async |
+| `withCredentials` | `false` | Send cookies to another origin |
+| `chunkSize` | 48 MB | Bytes per request, a multiple of 8 MB. Lower it for slow networks or strict body limits. Above 64 MB, a refused chunk can show up as `network` |
+
+```ts
+createUploadHook<Uploads>({
+  endpoint: "https://api.example.com/api/upload",
+  headers: async () => ({ Authorization: `Bearer ${await getToken()}` }),
+});
+```
+
+Another origin also needs [CORS settings](/guides/deploy/#another-origin) on the server.

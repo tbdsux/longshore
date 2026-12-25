@@ -1,0 +1,31 @@
+---
+// Starlight's search plus a link into the docs. The header's own right side is hidden on phones, and this slot isn't.
+import Search from "@astrojs/starlight/components/Search.astro";
+
+const { hasSidebar } = Astro.locals.starlightRoute;
+---
+
+<Search />
+<a href="/start/quickstart/" aria-current={hasSidebar ? "true" : undefined}>Docs</a>
+
+<style>
+  a {
+    align-self: center;
+    margin-inline: auto 0.5rem;
+    padding: 0.25rem;
+    color: #fff;
+    font-weight: 600;
+    text-decoration: none;
+  }
+  a:hover,
+  a[aria-current] {
+    text-decoration: underline 3px var(--lamp);
+    text-underline-offset: 0.4em;
+  }
+  /* On phones, docs pages have the menu button instead. */
+  @media (max-width: 49.99rem) {
+    a[aria-current] {
+      display: none;
+    }
+  }
+</style>

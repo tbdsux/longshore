@@ -1,0 +1,8 @@
+# Used by go/ and examples/go-http/.
+version: "2"
+linters:
+  default: none
+  enable: [nlreturn, wsl_v5]
+  settings:
+    wsl_v5:
+      enable: [after-block]

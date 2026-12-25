@@ -1,0 +1,65 @@
+[package]
+name = "longshore-rs"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.94"
+description = "Typed, resumable uploads through your own server, for Tower and Axum"
+license = "MIT"
+repository = "https://github.com/tbdsux/longshore"
+homepage = "https://longshore.tbdh.dev"
+readme = "README.md"
+keywords = ["upload", "resumable", "tus", "storage", "axum"]
+categories = ["web-programming::http-server"]
+exclude = ["examples/"]
+
+[package.metadata.docs.rs]
+all-features = true
+
+[lib]
+name = "longshore_rs"
+
+[features]
+default = ["s3"]
+s3 = ["dep:aws-sdk-s3"]
+gcs = ["dep:google-cloud-auth", "dep:reqwest"]
+azure = ["dep:azure_core", "dep:azure_storage_blob"]
+dropbox = ["dep:reqwest", "reqwest/form"]
+redis = ["dep:redis"]
+mysql = ["sqlx/mysql"]
+sqlite = ["sqlx/sqlite"]
+mongodb = ["dep:mongodb"]
+
+[dependencies]
+aws-sdk-s3 = { version = "1", default-features = false, features = ["rt-tokio"], optional = true }
+axum = { version = "0.8", default-features = false, features = ["original-uri"] }
+azure_core = { version = "1", optional = true }
+azure_storage_blob = { version = "1", optional = true }
+base64 = "0.23"
+bytes = "1"
+google-cloud-auth = { version = "1", optional = true }
+http-body-util = "0.1"
+mongodb = { version = "3", default-features = false, features = ["compat-3-0-0", "rustls-tls"], optional = true }
+redis = { version = "1", default-features = false, features = ["script", "tokio-comp"], optional = true }
+reqwest = { version = "0.13", default-features = false, features = ["query", "rustls"], optional = true }
+schemars = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sqlx = { version = "0.9", default-features = false, features = ["postgres", "runtime-tokio"] }
+tokio = { version = "1", features = ["macros", "rt", "sync", "time"] }
+tower = { version = "0.5", features = ["util"] }
+tracing = "0.1"
+uuid = { version = "1", features = ["v4"] }
+
+[dev-dependencies]
+aws-config = "1"
+aws-sdk-s3 = "1"
+axum = "0.8"
+mongodb = "3"
+redis = { version = "1", features = ["connection-manager", "tokio-comp"] }
+sqlx = { version = "0.9", features = ["mysql-rsa"] }
+tokio = { version = "1", features = ["net", "rt-multi-thread"] }
+tracing-subscriber = "0.3"
+
+[[example]]
+name = "conformance"
+required-features = ["s3", "gcs", "azure", "dropbox", "redis", "mysql", "sqlite", "mongodb"]

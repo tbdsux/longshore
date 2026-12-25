@@ -1,0 +1,9 @@
+// Cloudflare Pages settings for the docs site, https://longshore.tbdh.dev
+// Build command, set in the dashboard: npm run build -w longshore-docs
+// Every branch other than production gets a preview deployment. That is the Pages default, and it can only be changed in
+// the dashboard, under Settings > Build > Branch control.
+{
+  "name": "longshore-docs",
+  "pages_build_output_dir": "docs/dist",
+  "compatibility_date": "2026-12-01"
+}

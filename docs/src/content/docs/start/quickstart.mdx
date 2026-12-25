@@ -1,0 +1,573 @@
+---
+title: Quickstart
+description: Add a resumable video upload to an app, from the database table to the component in your frontend.
+---
+
+import { Steps, Tabs, TabItem } from "@astrojs/starlight/components";
+
+This guide adds one upload route to an existing app. You need Postgres, an S3 bucket and a React, Vue, Svelte
+or Solid frontend. Pick your server's language and your framework once, and every example on this site follows them.
+
+Files can also go to [Google Cloud Storage, Azure Blob Storage, Dropbox or disk](/guides/storage/). Only the `store` line below
+changes, and the disk store needs no account to try this out.
+
+## 1. Install
+
+<Tabs syncKey="server">
+<TabItem label="TypeScript">
+```bash
+npm install longshore @aws-sdk/client-s3 pg zod
+```
+
+Needs Node 22 or later.
+</TabItem>
+<TabItem label="Python">
+```bash
+pip install longshore-py
+```
+
+Needs Python 3.11 or later and an ASGI app, such as FastAPI. Plain `longshore` on PyPI is a different project.
+</TabItem>
+<TabItem label="Go">
+```bash
+go get github.com/tbdsux/longshore/go
+```
+
+Needs Go 1.26 or later.
+</TabItem>
+<TabItem label="Rust">
+```bash
+cargo add longshore-rs
+```
+
+Needs Rust 1.94 or later. Plain `longshore` on crates.io is a different project.
+</TabItem>
+</Tabs>
+
+The browser client comes from npm for every server. If your frontend is a separate project, run
+`npm install longshore` there too.
+
+## 2. Create the table
+
+Add [this table](/reference/database/) to your migrations. Longshore keeps upload state and locks in it, so any number
+of servers can work on one upload.
+
+It can also be in [MySQL, SQLite, MongoDB, Redis or Valkey](/guides/progress/). Only the `state` line below changes, and
+SQLite needs no database server to try this out.
+
+## 3. Define a route
+
+A route says who may upload what, and what happens afterwards. These hooks track each file in your own table and queue a
+job when it is ready.
+
+<Tabs syncKey="server">
+<TabItem label="TypeScript">
+```ts title="lib/uploads.ts"
+import { createLongshore, Reject, route } from "longshore";
+import { postgres } from "longshore/postgres";
+import { s3 } from "longshore/s3";
+import { z } from "zod";
+
+export const uploads = createLongshore({
+  basePath: "/api/upload",
+  store: s3({ bucket: process.env.BUCKET!, region: process.env.AWS_REGION! }),
+  state: postgres(pool), // a pg.Pool
+  routes: {
+    video: route({
+      maxSize: "500MB",
+      types: ["video/mp4", "video/quicktime"],
+      input: z.object({ projectId: z.string() }),
+
+      authorize: async ({ req, input }) => {
+        const user = await getUser(req);
+
+        if (!user) throw new Reject(401);
+
+        if (!(await canEdit(user.id, input.projectId))) throw new Reject(403);
+
+        return { owner: user.id };
+      },
+      onStart: async ({ uploadId, key, owner }) => {
+        await files.create({ id: uploadId, key, userId: owner });
+      },
+      onStored: async ({ uploadId, file }) => {
+        await files.markReady(uploadId, file.size);
+        await queue.add("process-video", { fileId: uploadId }, { jobId: uploadId });
+
+        return { fileId: uploadId };
+      },
+      onFailed: async ({ uploadId, reason }) => {
+        await files.markFailed(uploadId, reason);
+      },
+    }),
+  },
+});
+
+export type Uploads = typeof uploads;
+```
+</TabItem>
+<TabItem label="Python">
+```python title="uploads.py"
+import asyncpg
+from longshore_py import Longshore, Reject, Route, Upload
+from longshore_py.postgres import PostgresState
+from longshore_py.s3 import S3Store
+from pydantic import BaseModel
+from starlette.requests import Request
+
+pool: asyncpg.Pool  # Created when the app starts, in the next step.
+
+store = S3Store(bucket="my-bucket", region="eu-west-1")
+uploads = Longshore(store=store, state=PostgresState(lambda: pool))
+
+
+class VideoInput(BaseModel):
+    project_id: str
+
+
+class VideoResult(BaseModel):
+    file_id: str
+
+
+@uploads.route("video", max_size="500MB", types=["video/mp4", "video/quicktime"])
+class VideoRoute(Route[VideoInput, VideoResult]):
+    async def authorize(self, request: Request, input: VideoInput) -> str:
+        user = await current_user(request)
+
+        if user is None:
+            raise Reject(401)
+
+        if not await can_edit(user.id, input.project_id):
+            raise Reject(403)
+
+        return user.id
+
+    async def on_start(self, upload: Upload[VideoInput]) -> None:
+        await files.create(id=upload.id, key=upload.key, user_id=upload.owner)
+
+    async def on_stored(self, upload: Upload[VideoInput]) -> VideoResult:
+        await files.mark_ready(upload.id, size=upload.file.size)
+        await queue.enqueue_once("process-video", job_id=upload.id)
+
+        return VideoResult(file_id=upload.id)
+
+    async def on_failed(self, upload: Upload[VideoInput], reason: str) -> None:
+        await files.mark_failed(upload.id, reason)
+```
+</TabItem>
+<TabItem label="Go">
+```go title="uploads.go"
+import (
+	longshore "github.com/tbdsux/longshore/go"
+	"github.com/tbdsux/longshore/go/pgstate"
+	"github.com/tbdsux/longshore/go/s3store"
+)
+
+type VideoInput struct {
+	ProjectID string `json:"projectId"`
+}
+
+type VideoResult struct {
+	FileID string `json:"fileId"`
+}
+
+uploads, err := longshore.New(longshore.Config{
+	BasePath: "/api/upload",
+	Store:    s3store.New(s3Client, bucket),
+	State:    pgstate.New(pool), // a *pgxpool.Pool
+	Routes: longshore.Routes{
+		"video": longshore.Route[VideoInput, VideoResult]{
+			MaxSize: 500 * longshore.MB,
+			Types:   []string{"video/mp4", "video/quicktime"},
+			Authorize: func(r *http.Request, in VideoInput) (string, error) {
+				user, ok := currentUser(r)
+				if !ok {
+					return "", longshore.ErrUnauthorized
+				}
+
+				if !canEdit(r.Context(), user.ID, in.ProjectID) {
+					return "", longshore.ErrForbidden
+				}
+
+				return user.ID, nil
+			},
+			OnStart: func(ctx context.Context, u longshore.Upload[VideoInput]) error {
+				return files.Create(ctx, u.ID, u.Key, u.Owner)
+			},
+			OnStored: func(ctx context.Context, u longshore.Upload[VideoInput]) (VideoResult, error) {
+				if err := files.MarkReady(ctx, u.ID, u.File.Size); err != nil {
+					return VideoResult{}, err
+				}
+
+				if err := queue.EnqueueOnce(ctx, "process-video", u.ID); err != nil {
+					return VideoResult{}, err
+				}
+
+				return VideoResult{FileID: u.ID}, nil
+			},
+			OnFailed: func(ctx context.Context, u longshore.Upload[VideoInput], reason longshore.Reason) error {
+				return files.MarkFailed(ctx, u.ID, string(reason))
+			},
+		},
+	},
+})
+if err != nil {
+	log.Fatal(err)
+}
+```
+</TabItem>
+<TabItem label="Rust">
+```rust title="uploads.rs"
+use axum::http::request::Parts;
+use longshore_rs::{HookError, MB, Reason, Reject, Route, Upload};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+struct VideoInput {
+    project_id: String,
+}
+
+#[derive(Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+struct VideoResult {
+    file_id: String,
+}
+
+struct Video {
+    app: App,
+}
+
+impl Route for Video {
+    type Input = VideoInput;
+    type Output = VideoResult;
+    const NAME: &'static str = "video";
+    const TYPES: &'static [&'static str] = &["video/mp4", "video/quicktime"];
+    const MAX_SIZE: u64 = 500 * MB;
+
+    async fn authorize(&self, req: &Parts, input: &VideoInput) -> Result<String, Reject> {
+        let user = self.app.current_user(req).await.ok_or(Reject::Unauthorized)?;
+
+        if !self.app.can_edit(&user.id, &input.project_id).await {
+            return Err(Reject::Forbidden);
+        }
+
+        Ok(user.id)
+    }
+
+    async fn on_start(&self, upload: &Upload<VideoInput>) -> Result<(), HookError> {
+        self.app.create_file(&upload.id, &upload.key, &upload.owner).await?;
+
+        Ok(())
+    }
+
+    async fn on_stored(&self, upload: &Upload<VideoInput>) -> Result<VideoResult, HookError> {
+        self.app.mark_ready(&upload.id, upload.file.size).await?;
+        self.app.enqueue_once("process-video", &upload.id).await?;
+
+        Ok(VideoResult { file_id: upload.id.clone() })
+    }
+
+    async fn on_failed(&self, upload: &Upload<VideoInput>, reason: Reason) -> Result<(), HookError> {
+        self.app.mark_failed(&upload.id, reason.as_str()).await?;
+
+        Ok(())
+    }
+}
+```
+</TabItem>
+</Tabs>
+
+:::caution
+`onStored` and `onFailed` can run more than once. Here that is harmless, because the file is updated by ID and the queue
+ignores a job ID it already has. Read [Write safe hooks](/guides/hooks/) before you add your own steps.
+:::
+
+## 4. Mount it
+
+<Tabs syncKey="server">
+<TabItem label="TypeScript">
+```ts
+// Hono
+app.all("/api/upload", (c) => uploads.handler(c.req.raw));
+app.all("/api/upload/*", (c) => uploads.handler(c.req.raw));
+serve({ fetch: app.fetch, autoCleanupIncoming: false }); // from @hono/node-server
+```
+
+```ts title="app/api/upload/[[...path]]/route.ts"
+// Next.js
+import { uploads } from "@/lib/uploads";
+
+const handler = (req: Request) => uploads.handler(req);
+export { handler as GET, handler as POST, handler as PATCH, handler as HEAD, handler as DELETE, handler as OPTIONS };
+```
+
+There is also a snippet for [Express](/servers/typescript/#express), [Fastify](/servers/typescript/#fastify),
+[SvelteKit](/servers/typescript/#sveltekit), [TanStack Start](/servers/typescript/#tanstack-start), and
+[tRPC and oRPC](/servers/typescript/#trpc-and-orpc).
+</TabItem>
+<TabItem label="Python">
+```python title="app.py"
+from contextlib import asynccontextmanager
+
+import asyncpg
+import uploads
+from fastapi import FastAPI
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    async with asyncpg.create_pool(DATABASE_URL) as uploads.pool:
+        yield
+
+    await uploads.store.close()
+
+
+app = FastAPI(lifespan=lifespan)
+app.add_route("/api/upload", uploads.uploads.asgi("/api/upload"))
+app.mount("/api/upload", uploads.uploads.asgi())
+```
+
+Both lines are needed. `mount` alone answers `/api/upload` with a redirect, which sends every create request twice.
+</TabItem>
+<TabItem label="Go">
+```go
+mux.Handle("/api/upload", uploads)
+mux.Handle("/api/upload/", uploads)
+```
+
+`uploads` is a standard `http.Handler`. It must see the full path, so don't strip the prefix.
+</TabItem>
+<TabItem label="Rust">
+```rust
+let uploads = Longshore::builder()
+    .store(S3Store::new(s3_client, "my-bucket"))
+    .state(PostgresState::new(pool))
+    .route(Video { app })
+    .build()?;
+
+let router = Router::new().nest_service("/api/upload", uploads.clone().into_service());
+```
+</TabItem>
+</Tabs>
+
+## 5. Get the types into your frontend
+
+<Tabs syncKey="server">
+<TabItem label="TypeScript">
+Nothing to do. `import type { Uploads }` from the file above. Only types cross over, so no server code reaches the
+browser.
+</TabItem>
+<TabItem label="Python">
+```bash
+python -m longshore_py schema uploads:uploads > longshore.json
+npx longshore generate longshore.json --out src/uploads.gen.ts
+```
+</TabItem>
+<TabItem label="Go">
+Call `uploads.WriteSchema(os.Stdout)` from a subcommand of your app, then run:
+
+```bash
+go run . schema > longshore.json
+npx longshore generate longshore.json --out src/uploads.gen.ts
+```
+</TabItem>
+<TabItem label="Rust">
+Call `uploads.write_schema(file)` from a flag or small binary in your app, then run:
+
+```bash
+npx longshore generate longshore.json --out src/uploads.gen.ts
+```
+</TabItem>
+</Tabs>
+
+## 6. Upload from the browser
+
+<Tabs syncKey="framework">
+<TabItem label="React">
+```tsx title="video-picker.tsx"
+import { createUploadHook } from "longshore/react";
+import type { Uploads } from "@/lib/uploads"; // or "./uploads.gen"
+
+const useUpload = createUploadHook<Uploads>({ endpoint: "/api/upload" });
+
+export function VideoPicker({ projectId }: { projectId: string }) {
+  const { upload, progress, status, error, pause, resume, cancel } = useUpload("video");
+
+  async function onPick(file: File) {
+    const { fileId } = await upload(file, { projectId });
+    console.log("Ready:", fileId);
+  }
+
+  return (
+    <>
+      <input
+        type="file"
+        accept="video/mp4,video/quicktime"
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+
+          if (file) onPick(file).catch(() => {}); // `error` holds the reason.
+        }}
+      />
+      {status !== "idle" && <progress value={progress} />}
+      {status === "uploading" && <button onClick={pause}>Pause</button>}
+      {status === "paused" && <button onClick={resume}>Resume</button>}
+      {error && <p role="alert">{error.message}</p>}
+    </>
+  );
+}
+```
+</TabItem>
+<TabItem label="Vue">
+```vue title="VideoPicker.vue"
+<script lang="ts">
+import { createUploadHook } from "longshore/vue";
+import type { Uploads } from "@/lib/uploads"; // or "./uploads.gen"
+
+const useUpload = createUploadHook<Uploads>({ endpoint: "/api/upload" });
+</script>
+
+<script setup lang="ts">
+const props = defineProps<{ projectId: string }>();
+const { upload, progress, status, error, pause, resume, cancel } = useUpload("video");
+
+async function onPick(event: Event) {
+  const file = (event.target as HTMLInputElement).files?.[0];
+
+  if (!file) return;
+
+  try {
+    const { fileId } = await upload(file, { projectId: props.projectId });
+    console.log("Ready:", fileId);
+  } catch {
+    // `error` holds the reason.
+  }
+}
+</script>
+
+<template>
+  <input type="file" accept="video/mp4,video/quicktime" @change="onPick" />
+  <progress v-if="status !== 'idle'" :value="progress" />
+  <button v-if="status === 'uploading'" @click="pause">Pause</button>
+  <button v-if="status === 'paused'" @click="resume">Resume</button>
+  <p v-if="error" role="alert">{{ error.message }}</p>
+</template>
+```
+</TabItem>
+<TabItem label="Svelte">
+```svelte title="VideoPicker.svelte"
+<script module lang="ts">
+  import { createUploadHook } from "longshore/svelte";
+  import type { Uploads } from "$lib/uploads"; // or "./uploads.gen"
+
+  const useUpload = createUploadHook<Uploads>({ endpoint: "/api/upload" });
+</script>
+
+<script lang="ts">
+  let { projectId }: { projectId: string } = $props();
+  const { upload, progress, status, error, pause, resume, cancel } = useUpload("video");
+
+  async function onPick(event: Event & { currentTarget: HTMLInputElement }) {
+    const file = event.currentTarget.files?.[0];
+
+    if (!file) return;
+
+    try {
+      const { fileId } = await upload(file, { projectId });
+      console.log("Ready:", fileId);
+    } catch {
+      // `error` holds the reason.
+    }
+  }
+</script>
+
+<input type="file" accept="video/mp4,video/quicktime" onchange={onPick} />
+{#if $status !== "idle"}<progress value={$progress}></progress>{/if}
+{#if $status === "uploading"}<button onclick={pause}>Pause</button>{/if}
+{#if $status === "paused"}<button onclick={resume}>Resume</button>{/if}
+{#if $error}<p role="alert">{$error.message}</p>{/if}
+```
+</TabItem>
+<TabItem label="Solid">
+```tsx title="video-picker.tsx"
+import { createUploadHook } from "longshore/solid";
+import { Show } from "solid-js";
+import type { Uploads } from "~/lib/uploads"; // or "./uploads.gen"
+
+const useUpload = createUploadHook<Uploads>({ endpoint: "/api/upload" });
+
+export function VideoPicker(props: { projectId: string }) {
+  const { upload, progress, status, error, pause, resume, cancel } = useUpload("video");
+
+  async function onPick(file: File) {
+    const { fileId } = await upload(file, { projectId: props.projectId });
+    console.log("Ready:", fileId);
+  }
+
+  return (
+    <>
+      <input
+        type="file"
+        accept="video/mp4,video/quicktime"
+        onChange={(event) => {
+          const file = event.currentTarget.files?.[0];
+
+          if (file) onPick(file).catch(() => {}); // `error` holds the reason.
+        }}
+      />
+      <Show when={status() !== "idle"}><progress value={progress()} /></Show>
+      <Show when={status() === "uploading"}><button onClick={pause}>Pause</button></Show>
+      <Show when={status() === "paused"}><button onClick={resume}>Resume</button></Show>
+      <Show when={error()}><p role="alert">{error()?.message}</p></Show>
+    </>
+  );
+}
+```
+</TabItem>
+</Tabs>
+
+A Python server's field names stay in snake case, so the call is `upload(file, { project_id: projectId })`.
+
+## 7. Schedule cleanup
+
+Run this every few minutes. It finishes uploads whose tab closed after the last byte, and expires the ones nobody
+touched for a day.
+
+<Tabs syncKey="server">
+<TabItem label="TypeScript">
+```ts
+await uploads.cleanup({ olderThan: "24h" });
+```
+</TabItem>
+<TabItem label="Python">
+```python
+await uploads.cleanup(older_than="24h")
+```
+</TabItem>
+<TabItem label="Go">
+```go
+result, err := uploads.Cleanup(ctx, 24*time.Hour)
+```
+</TabItem>
+<TabItem label="Rust">
+```rust
+let counts = uploads.cleanup(Duration::from_secs(86_400)).await?;
+```
+</TabItem>
+</Tabs>
+
+## Try it
+
+<Steps>
+
+1. Start an upload of a large file, then turn off your network for a few seconds. It continues when you are back online.
+
+2. Refresh the page halfway and pick the same file. It continues from the last stored part.
+
+3. Throw an error from `onStored` once. The client tries again and still gets its result.
+
+</Steps>
+
+Before you ship, set up the [IAM permissions, lifecycle rule and timeouts](/guides/deploy/).

@@ -1,0 +1,57 @@
+# Postgres and an S3-compatible server for the conformance suite and examples.
+# Azurite is only for conformance with STORE=azure: docker compose --profile azure up -d --wait
+# The other databases are for conformance with STATE=mysql, mongodb, redis or valkey, and for npm run test:state -w longshore.
+# This starts all four: docker compose --profile state up -d --wait
+name: longshore
+services:
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: longshore
+      POSTGRES_PASSWORD: longshore
+      POSTGRES_DB: longshore
+    ports: ["127.0.0.1:55432:5432"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "longshore"]
+      interval: 1s
+      retries: 30
+  s3:
+    image: versity/versitygw:v1.12.0
+    command: ["posix", "/data"]
+    environment:
+      ROOT_ACCESS_KEY: longshore
+      ROOT_SECRET_KEY: longshore-secret
+    ports: ["127.0.0.1:57070:7070"]
+    volumes: ["s3:/data"]
+  azure:
+    image: mcr.microsoft.com/azure-storage/azurite:3.38.0
+    profiles: ["azure"]
+    # SDKs are often newer than the API version that Azurite knows.
+    command: ["azurite-blob", "--blobHost", "0.0.0.0", "--skipApiVersionCheck", "--silent"]
+    ports: ["127.0.0.1:57100:10000"]
+    healthcheck: { test: ["CMD", "nc", "-z", "127.0.0.1", "10000"], interval: 1s, retries: 30 }
+  redis:
+    image: redis:8
+    profiles: ["state", "redis"]
+    ports: ["127.0.0.1:56379:6379"]
+    healthcheck: { test: ["CMD", "redis-cli", "ping"], interval: 1s, retries: 30 }
+  valkey:
+    image: valkey/valkey:9
+    profiles: ["state", "valkey"]
+    ports: ["127.0.0.1:56380:6379"]
+    healthcheck: { test: ["CMD", "valkey-cli", "ping"], interval: 1s, retries: 30 }
+  mysql:
+    image: mysql:8.4
+    profiles: ["state", "mysql"]
+    environment:
+      MYSQL_ROOT_PASSWORD: longshore
+      MYSQL_DATABASE: longshore
+    ports: ["127.0.0.1:53306:3306"]
+    healthcheck: { test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-plongshore"], interval: 2s, retries: 60 }
+  mongodb:
+    image: mongo:8
+    profiles: ["state", "mongodb"]
+    ports: ["127.0.0.1:57017:27017"]
+    healthcheck: { test: ["CMD", "mongosh", "--quiet", "--eval", "db.runCommand('ping')"], interval: 2s, retries: 30 }
+volumes:
+  s3:

@@ -1,0 +1,86 @@
+use serde::Deserialize;
+use std::sync::LazyLock;
+
+#[derive(Deserialize)]
+struct Rule {
+    types: Vec<String>,
+    r#match: Vec<Match>,
+}
+
+#[derive(Deserialize)]
+struct Match {
+    offset: Option<usize>,
+    within: Option<usize>,
+    #[serde(deserialize_with = "hex")]
+    hex: Vec<u8>,
+}
+
+fn hex<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Vec<u8>, D::Error> {
+    let text = String::deserialize(deserializer)?;
+
+    (0..text.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&text[i..i + 2], 16).map_err(serde::de::Error::custom))
+        .collect()
+}
+
+static RULES: LazyLock<Vec<Rule>> = LazyLock::new(|| {
+    serde_json::from_str(include_str!("spec/signatures.json")).expect("valid signatures.json")
+});
+
+impl Match {
+    fn matches(&self, head: &[u8]) -> bool {
+        match self.within {
+            Some(within) => {
+                let mut windows = head[..within.min(head.len())].windows(self.hex.len());
+
+                windows.any(|bytes| bytes == self.hex)
+            }
+            None => {
+                let rest = head.get(self.offset.unwrap_or(0)..);
+
+                rest.is_some_and(|rest| rest.starts_with(&self.hex))
+            }
+        }
+    }
+}
+
+/// Applies the type rules in spec/protocol.md to the start of a file.
+pub(crate) fn type_allowed(head: &[u8], declared: &str, allowed: &[String]) -> bool {
+    match RULES.iter().find(|rule| rule.r#match.iter().all(|m| m.matches(head))) {
+        Some(rule) => rule.types.iter().any(|t| allowed.contains(t)),
+        None => !RULES.iter().any(|rule| rule.types.iter().any(|t| t == declared)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::type_allowed;
+
+    #[test]
+    fn detects_types() {
+        let docx = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+        let zip = |first: &[u8]| {
+            [b"PK\x03\x04", &[b'.'; 26][..], first, &[b'x'; 9000], b"word/document.xml"].concat()
+        };
+        let cases: [(&[u8], &str, bool); 13] = [
+            (b"\xff\xd8\xff\xe0", "image/jpeg", true),
+            (b"RIFF1234WAVE", "image/webp", false),
+            (b"\0\0\0\x14ftypqt  ", "video/quicktime", true),
+            (b"\0\0\0\x14ftypqt  ", "video/mp4", false),
+            (b"\x1a\x45\xdf\xa3xxxxwebm", "video/webm", true),
+            (b"PK\x03\x04....\0word/document.xml", docx, true),
+            (b"PK\x03\x04....\0password/notes.txt", "application/zip", true),
+            (&zip(b"[Content_Types].xml"), docx, true),
+            (&zip(b"a.txt"), "application/zip", true),
+            (b"The free software", "text/plain", true),
+            (b"\0\0\x04\0free", "video/quicktime", true),
+            (b"a,b\n1,2", "text/csv", true),
+            (b"<html>", "image/png", false),
+        ];
+
+        for (head, declared, allowed) in cases {
+            assert_eq!(type_allowed(head, declared, &[declared.into()]), allowed, "{declared}");
+        }
+    }
+}

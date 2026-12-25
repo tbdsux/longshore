@@ -1,0 +1,58 @@
+[project]
+name = "longshore-py"
+version = "0.1.0"
+description = "Typed, resumable uploads through your own server"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.11"
+keywords = ["upload", "resumable", "tus", "s3", "gcs", "azure-blob", "dropbox", "asgi", "fastapi"]
+classifiers = ["Framework :: AsyncIO", "Framework :: FastAPI", "Typing :: Typed"]
+dependencies = ["aioboto3>=15", "asyncpg>=0.30", "pydantic>=2.10", "starlette>=0.40"]
+
+[project.optional-dependencies]
+gcs = ["aiohttp>=3.10", "google-auth[requests]>=2.40"]
+azure = ["azure-storage-blob[aio]>=12.24"]
+dropbox = ["aiohttp>=3.10"]
+redis = ["redis>=5"]
+mysql = ["aiomysql[rsa]>=0.2"]
+mongodb = ["pymongo>=4.13"]
+
+[project.urls]
+Documentation = "https://longshore.tbdh.dev"
+Repository = "https://github.com/tbdsux/longshore"
+
+[dependency-groups]
+dev = [
+    "flake8>=7.5.0",
+    "flake8-bas>=1.1.0",
+    "longshore-py[azure,dropbox,gcs,mongodb,mysql,redis]",
+    "mypy",
+    "pytest",
+    "ruff",
+    "uvicorn",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.sdist]
+include = ["longshore_py", "tests"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["longshore_py"]
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+extend-select = ["ASYNC", "B", "I", "UP"]
+
+[tool.mypy]
+strict = true
+files = ["longshore_py", "conformance", "tests"]
+
+[[tool.mypy.overrides]]
+module = ["aioboto3.*", "aiomysql.*", "asyncpg.*", "botocore.*"]
+ignore_missing_imports = true

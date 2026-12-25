@@ -1,0 +1,74 @@
+---
+title: Database table
+description: The one table that Longshore uses in Postgres, MySQL or SQLite, what its columns mean, and how to prune it.
+---
+
+import { Code } from "@astrojs/starlight/components";
+import mysql from "../../../../../spec/schema.mysql.sql?raw";
+import schema from "../../../../../spec/schema.sql?raw";
+import sqlite from "../../../../../spec/schema.sqlite.sql?raw";
+
+Longshore never creates or changes tables itself. Add this to your migrations.
+
+## Postgres
+
+<Code code={schema.trim()} lang="sql" title="schema.sql" />
+
+## MySQL
+
+<Code code={mysql.trim()} lang="sql" title="schema.mysql.sql" />
+
+It has the same columns. Times are in UTC, so compare them with `utc_timestamp()` and not with `now()`.
+
+## SQLite
+
+<Code code={sqlite.trim()} lang="sql" title="schema.sqlite.sql" />
+
+It also has the same columns, with times in UTC and JSON as text.
+
+## MongoDB, Redis and Valkey
+
+They need no table. [MongoDB](/guides/progress/#mongodb) needs one index, and its documents have the same fields, with the
+ID in `_id`.
+
+## Sharing it
+
+Every server language uses the same table and the same queries, so servers in different languages can share it. The queries
+below are for Postgres. In MySQL, write the age as `utc_timestamp() - interval 7 day`, and in SQLite as
+`datetime('now', '-7 days')`.
+
+## Columns worth knowing
+
+| Column | Meaning |
+| --- | --- |
+| `status` | `uploading`, then `stored` or `failed`. An upload stays `uploading` until `onStored` has succeeded |
+| `stored_bytes` | How much has been stored. Equal to `size` once every byte has arrived |
+| `object_key` | The file's key in your storage |
+| `owner` | What `authorize` returned, or `public` |
+| `result` | What `onStored` returned, as JSON |
+| `failure_reason` | `cancelled`, `type_not_allowed` or `expired` |
+
+Read from this table if it helps, but change it only through Longshore. Keep your own data about files in your own table,
+and create the row in `onStart`.
+
+## Useful queries
+
+Uploads that have every byte but aren't finished usually mean that `onStored` keeps failing:
+
+```sql
+select id, route, owner, updated_at
+from longshore_uploads
+where status = 'uploading' and stored_bytes = size and updated_at < now() - interval '10 minutes';
+```
+
+## Old rows
+
+Rows are never deleted. Once clients no longer retry, stored and failed ones can go:
+
+```sql
+delete from longshore_uploads
+where status in ('stored', 'failed') and updated_at < now() - interval '7 days';
+```
+
+Never delete a row that is still `uploading`. Its parts would stay in your storage until the
+[lifecycle rule](/guides/deploy/#lifecycle-rule) removes them.

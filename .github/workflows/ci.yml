@@ -1,0 +1,157 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  js:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node: [22, 24]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: "${{ matrix.node }}", cache: npm }
+      - run: npm ci
+      - name: Copies of spec/ are up to date
+        run: npm run sync && git diff --exit-code
+      - run: npm run lint
+      - run: npm run build
+      - run: npm run check -w longshore
+      - run: npx tsc --noEmit -p spec/conformance
+      - run: npm test
+      - run: npm run check -w longshore-example-hono
+      - run: npm run check -w longshore-example-next
+      - run: for app in vue svelte solid; do npm run check -w longshore-example-$app; done
+
+  docs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm run check -w longshore-docs
+      # Also fails on broken links.
+      - run: npm run build -w longshore-docs
+
+  go:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with: { go-version-file: go/go.mod, cache-dependency-path: go/go.sum }
+      - run: test -z "$(gofmt -l go examples/go-http)"
+      - uses: golangci/golangci-lint-action@v10.0.0
+        with: { version: v2.15, working-directory: go }
+      - uses: golangci/golangci-lint-action@v10.0.0
+        with: { version: v2.15, working-directory: examples/go-http }
+      - run: go vet ./... && go test -race ./...
+        working-directory: go
+      - run: go vet ./...
+        working-directory: examples/go-http
+
+  python:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ["3.11", "3.14"]
+    defaults:
+      run: { working-directory: python }
+    env:
+      UV_PYTHON: ${{ matrix.python }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: pipx install uv
+      - run: uv sync
+      - run: uv run ruff check . && uv run ruff format --check . && uv run flake8 . ../examples/fastapi
+      - run: uv run mypy
+      - run: uv run pytest
+      - run: uv build
+
+  rust:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: cargo fmt --check && cargo clippy --all-targets --all-features -- -D warnings && cargo test --all-features
+        working-directory: rust
+      - name: Each store and state compiles on its own
+        run: for feature in "" s3 gcs azure dropbox mysql sqlite mongodb redis; do cargo clippy --no-default-features --features "$feature" -- -D warnings; done
+        working-directory: rust
+      - run: cargo clippy -- -D warnings
+        working-directory: examples/axum
+
+  conformance:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        store: [s3, gcs, azure, dropbox, disk]
+        state: [postgres]
+        servers: [js, go, python, rust, js go python rust]
+        include:
+          - { store: s3, state: postgres, servers: express fastify }
+          - { store: s3, state: redis, servers: js }
+          - { store: s3, state: redis, servers: go }
+          - { store: s3, state: redis, servers: python }
+          - { store: s3, state: redis, servers: rust }
+          - { store: s3, state: redis, servers: js go python rust }
+          - { store: s3, state: valkey, servers: js go python rust }
+          - { store: s3, state: mysql, servers: js }
+          - { store: s3, state: mysql, servers: go }
+          - { store: s3, state: mysql, servers: python }
+          - { store: s3, state: mysql, servers: rust }
+          - { store: s3, state: mysql, servers: js go python rust }
+          - { store: s3, state: sqlite, servers: js }
+          - { store: s3, state: sqlite, servers: go }
+          - { store: s3, state: sqlite, servers: python }
+          - { store: s3, state: sqlite, servers: rust }
+          - { store: s3, state: sqlite, servers: js go python rust }
+          - { store: s3, state: mongodb, servers: js }
+          - { store: s3, state: mongodb, servers: go }
+          - { store: s3, state: mongodb, servers: python }
+          - { store: s3, state: mongodb, servers: rust }
+          - { store: s3, state: mongodb, servers: js go python rust }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - uses: actions/setup-go@v7
+        with: { go-version-file: go/go.mod, cache-dependency-path: go/go.sum }
+      - run: pipx install uv
+      - run: npm ci
+      - run: docker compose --profile ${{ matrix.store }} --profile ${{ matrix.state }} up -d --wait
+      - run: npm run conformance -- ${{ matrix.servers }}
+        env: { STORE: "${{ matrix.store }}", STATE: "${{ matrix.state }}" }
+
+  state:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: docker compose --profile state up -d --wait
+      - run: npm run test:state -w longshore
+
+  browsers:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci && npm run build
+      - run: docker compose up -d --wait && node examples/setup.mjs
+      - run: npx playwright install --with-deps chromium-headless-shell firefox webkit
+        working-directory: examples/next-app
+      - run: npm run e2e -w longshore-example-next

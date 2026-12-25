@@ -1,0 +1,121 @@
+---
+title: Typed, resumable uploads
+description: Typed, resumable uploads through your own server, for TypeScript, Python, Go and Rust.
+template: splash
+hero:
+  title: An upload is done when your code has run
+  tagline: Longshore sends files through your own server to S3, Google Cloud Storage, Azure, Dropbox or disk, and picks up where it stopped after a dropped connection, a page refresh or a deploy. Your frontend gets a typed result.
+  actions:
+    - text: Start the quickstart
+      link: /start/quickstart/
+      variant: primary
+    - text: See how it works
+      link: /start/how-it-works/
+      variant: secondary
+---
+
+import { Tabs, TabItem } from "@astrojs/starlight/components";
+
+## One route on the server, one hook in the browser
+
+Route names, inputs and results are checked in your frontend, whichever language the server is in. There are hooks for
+[React, Vue, Svelte and Solid](/guides/client/).
+
+<Tabs syncKey="server">
+<TabItem label="TypeScript">
+```ts title="lib/uploads.ts"
+video: route({
+  maxSize: "500MB",
+  types: ["video/mp4", "video/quicktime"],
+  input: z.object({ projectId: z.string() }),
+  authorize: async ({ req }) => ({ owner: (await requireUser(req)).id }),
+  onStored: async ({ uploadId, file }) => {
+    await files.markReady(uploadId, file.size);
+
+    return { fileId: uploadId };
+  },
+}),
+```
+</TabItem>
+<TabItem label="Python">
+```python title="uploads.py"
+@uploads.route("video", max_size="500MB", types=["video/mp4", "video/quicktime"])
+class VideoRoute(Route[VideoInput, VideoResult]):
+    async def authorize(self, request: Request, input: VideoInput) -> str:
+        return (await require_user(request)).id
+
+    async def on_stored(self, upload: Upload[VideoInput]) -> VideoResult:
+        await files.mark_ready(upload.id, upload.file.size)
+
+        return VideoResult(file_id=upload.id)
+```
+</TabItem>
+<TabItem label="Go">
+```go title="uploads.go"
+"video": longshore.Route[VideoInput, VideoResult]{
+	MaxSize: 500 * longshore.MB,
+	Types:   []string{"video/mp4", "video/quicktime"},
+	Authorize: func(r *http.Request, in VideoInput) (string, error) {
+		return requireUser(r)
+	},
+	OnStored: func(ctx context.Context, u longshore.Upload[VideoInput]) (VideoResult, error) {
+		return VideoResult{FileID: u.ID}, files.MarkReady(ctx, u.ID, u.File.Size)
+	},
+},
+```
+</TabItem>
+<TabItem label="Rust">
+```rust title="uploads.rs"
+impl Route for Video {
+    type Input = VideoInput;
+    type Output = VideoResult;
+    const NAME: &'static str = "video";
+    const TYPES: &'static [&'static str] = &["video/mp4", "video/quicktime"];
+    const MAX_SIZE: u64 = 500 * MB;
+
+    async fn authorize(&self, req: &Parts, _: &VideoInput) -> Result<String, Reject> {
+        self.app.require_user(req).await
+    }
+
+    async fn on_stored(&self, upload: &Upload<VideoInput>) -> Result<VideoResult, HookError> {
+        self.app.mark_ready(&upload.id, upload.file.size).await?;
+
+        Ok(VideoResult { file_id: upload.id.clone() })
+    }
+}
+```
+</TabItem>
+</Tabs>
+
+```tsx title="video-picker.tsx"
+const { upload, progress, status, pause, resume, cancel } = useUpload("video");
+const { fileId } = await upload(file, { projectId });
+```
+
+## What happens when something goes wrong
+
+| Event | What Longshore does |
+| --- | --- |
+| The connection drops, or a deploy replaces the server | Asks how many bytes were stored and continues from there, on any server |
+| The user refreshes the page | Continues when they pick the same file again |
+| Your `onStored` code fails | Keeps the file and tries again until it gets a result |
+| The tab closes after the last byte | Finishes the upload on the next [cleanup](/guides/cleanup/) |
+| The upload is abandoned | Deletes its parts and tells your code |
+
+## Choose your storage
+
+S3 and compatible services such as Cloudflare R2, Google Cloud Storage, Azure Blob Storage, Dropbox and plain disk are
+[built in](/guides/storage/) for every server. So are Postgres, MySQL, SQLite, MongoDB, Redis
+and Valkey for [upload progress](/guides/progress/).
+
+## Choose your server
+
+The browser client is always `npm install longshore`. Every server passes the same test suite, and one upload can even
+move between servers in different languages.
+
+| Server | Install |
+| --- | --- |
+| [TypeScript](/servers/typescript/) | `npm install longshore` |
+| [Python](/servers/python/) | `pip install longshore-py` |
+| [Go](/servers/go/) | `go get github.com/tbdsux/longshore/go` |
+| [Rust](/servers/rust/) | `cargo add longshore-rs` |

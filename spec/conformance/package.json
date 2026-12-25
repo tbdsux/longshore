@@ -1,0 +1,18 @@
+{
+  "name": "longshore-conformance",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "@aws-sdk/client-s3": "^3.1197.0",
+    "@azure/storage-blob": "^12.34.0",
+    "@types/node": "^26.6.12",
+    "@types/pg": "^8.23.1",
+    "ioredis": "^6.2.0",
+    "mongodb": "^8.0.0",
+    "mysql2": "^3.27.0",
+    "pg": "^8.23.1",
+    "tus-js-client": "^4.3.1",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}

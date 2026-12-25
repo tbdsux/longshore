@@ -1,0 +1,93 @@
+---
+title: Schedule cleanup
+description: Finish uploads whose browser went away, and expire the ones nobody continues.
+---
+
+import { Tabs, TabItem } from "@astrojs/starlight/components";
+
+Browsers disappear. Cleanup deals with what they leave behind:
+
+- **Every byte arrived**, but the tab closed before finish. Cleanup runs finish, and with it your `onStored`, once the
+  upload has been idle for a minute.
+- **Bytes are missing** and nobody touched the upload for the time you give. Cleanup deletes the parts and calls `onFailed`
+  with `expired`.
+
+Run it every few minutes:
+
+<Tabs syncKey="server">
+<TabItem label="TypeScript">
+```ts
+setInterval(() => uploads.cleanup({ olderThan: "24h" }).catch(console.error), 5 * 60_000);
+```
+
+The age is a number with `m`, `h` or `d`. The result is `{ finished, expired }`.
+</TabItem>
+<TabItem label="Python">
+```python
+async def clean_up() -> None:
+    while True:
+        await asyncio.sleep(300)
+
+        try:
+            await uploads.cleanup(older_than="24h")
+        except Exception:
+            log.exception("cleanup failed")
+```
+
+The age is a number with `m`, `h` or `d`. The result is `{"finished": 1, "expired": 3}`.
+</TabItem>
+<TabItem label="Go">
+```go
+go func() {
+	for range time.Tick(5 * time.Minute) {
+		if _, err := uploads.Cleanup(context.Background(), 24*time.Hour); err != nil {
+			slog.Error("cleanup failed", "error", err)
+		}
+	}
+}()
+```
+</TabItem>
+<TabItem label="Rust">
+```rust
+tokio::spawn(async move {
+    let mut every = tokio::time::interval(Duration::from_secs(300));
+
+    loop {
+        every.tick().await;
+
+        if let Err(error) = uploads.cleanup(Duration::from_secs(86_400)).await {
+            tracing::error!("cleanup failed: {error}");
+        }
+    }
+});
+```
+
+`Longshore` is cheap to clone, so give the task its own copy.
+</TabItem>
+</Tabs>
+
+It is safe to run in every process at the same time, because each upload is locked first. A cron job works just as well.
+
+If one upload fails to finish, the error is logged, the file is kept, and the next run tries again. Cleanup never deletes a
+file whose bytes all arrived.
+
+If something else changed or removed the file before `onStored` succeeded, trying again can't help. Cleanup then logs the
+problem and calls `onFailed` with `expired`.
+
+## Choose the age
+
+The age is how long a user has to come back to a paused or interrupted upload. A day suits most apps. Uploads that expire
+cost nothing after that, and a client that returns too late starts over by itself.
+
+## Remove a route
+
+Uploads of a route that you removed or renamed can't finish, because their hooks are gone. Cleanup ends them once nothing has
+changed for the age you give, with the status `failed` and the reason `expired`. `onFailed` doesn't run. Files that arrived in
+full stay in your storage under their `object_key`.
+
+Until then, cleanup logs "No upload route with that name" for them. To finish them after all, put the route back.
+
+## Old rows
+
+Cleanup doesn't delete rows from `longshore_uploads`. [Delete old ones](/reference/database/#old-rows) if the table grows
+too large. In Redis and Valkey, finished and failed uploads disappear by themselves after a day.

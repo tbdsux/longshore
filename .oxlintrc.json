@@ -1,0 +1,13 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "jsPlugins": ["@stylistic/eslint-plugin"],
+  "categories": { "correctness": "off" },
+  "ignorePatterns": ["**/*.gen.ts"],
+  "rules": {
+    "@stylistic/padding-line-between-statements": [
+      "error",
+      { "blankLine": "always", "prev": "*", "next": ["if", "for", "while", "switch", "try", "return", "throw"] },
+      { "blankLine": "always", "prev": ["block-like", "if", "for", "while"], "next": "*" }
+    ]
+  }
+}

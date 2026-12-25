@@ -1,0 +1,113 @@
+---
+title: Authorize uploads
+description: Decide who may upload, answer with 401 or 403, and open a route to everyone.
+---
+
+import { Tabs, TabItem } from "@astrojs/starlight/components";
+
+`authorize` receives the request and the route's input, and returns the ID of the user who owns the upload.
+
+It runs on every request for an upload, about 12 times for a 500 MB file. Longshore compares the owner each time, so
+nobody can continue, finish or cancel someone else's upload.
+
+A user who loses access can't send the rest of a file. If every byte had already arrived, [cleanup](/guides/cleanup/) still
+finishes the upload and runs `onStored`, because it has no request that `authorize` could check. If that matters to your app,
+check the owner's access in `onStored` too.
+
+## Reject a request
+
+<Tabs syncKey="server">
+<TabItem label="TypeScript">
+```ts
+authorize: async ({ req, input }) => {
+  const user = await getUser(req);
+
+  if (!user) throw new Reject(401);
+
+  if (!(await canEdit(user.id, input.projectId))) throw new Reject(403);
+
+  return { owner: user.id };
+},
+```
+
+Any other error is a 403, unless it has a `status` of 401 or a `code` of `UNAUTHORIZED`, like the errors of
+[tRPC and oRPC](/servers/typescript/#trpc-and-orpc).
+</TabItem>
+<TabItem label="Python">
+```python
+async def authorize(self, request: Request, input: VideoInput) -> str:
+    user = await current_user(request)
+
+    if user is None:
+        raise Reject(401)
+
+    if not await can_edit(user.id, input.project_id):
+        raise Reject(403)
+
+    return user.id
+```
+
+Any other exception is a 403, unless it has a `status_code` or `status` of 401, like FastAPI's `HTTPException(401)`.
+</TabItem>
+<TabItem label="Go">
+```go
+Authorize: func(r *http.Request, in VideoInput) (string, error) {
+	user, ok := currentUser(r)
+	if !ok {
+		return "", longshore.ErrUnauthorized
+	}
+
+	if !canEdit(r.Context(), user.ID, in.ProjectID) {
+		return "", longshore.ErrForbidden
+	}
+
+	return user.ID, nil
+},
+```
+
+Any other error is a 403.
+</TabItem>
+<TabItem label="Rust">
+```rust
+async fn authorize(&self, req: &Parts, input: &VideoInput) -> Result<String, Reject> {
+    let user = self.app.current_user(req).await.ok_or(Reject::Unauthorized)?;
+
+    if !self.app.can_edit(&user.id, &input.project_id).await {
+        return Err(Reject::Forbidden);
+    }
+
+    Ok(user.id)
+}
+```
+</TabItem>
+</Tabs>
+
+The client stops at once on a 401 or 403. An empty owner counts as a 403.
+
+:::tip
+Return something that stays the same for the whole upload, such as a user ID. A session ID that rotates would lock users
+out of their own uploads.
+:::
+
+Don't read the request body in `authorize`. It holds the file.
+
+## Let anyone upload
+
+A public route has to say so. Without it, a route with no `authorize` stops your app at startup.
+
+| Server | Public route |
+| --- | --- |
+| TypeScript | `authorize: "public"` |
+| Python | `public = True` on the route class |
+| Go | `Public: true` |
+| Rust | Return `Ok(longshore_rs::PUBLIC.into())` from `authorize` |
+
+Anyone who knows an upload's ID can then continue or cancel it. IDs are random and only the uploader receives one.
+
+## Cookies and tokens
+
+Cookies work without setup when the page and the server share an origin. For bearer tokens, pass
+[`headers` to the client](/guides/client/#options).
+
+Every request that changes something needs a custom header, so another site can't upload with a visitor's cookies unless
+your CORS settings allow that site.

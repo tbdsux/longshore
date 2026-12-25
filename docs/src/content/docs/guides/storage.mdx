@@ -1,0 +1,402 @@
+---
+title: Choose where files go
+description: Store uploads in S3, Google Cloud Storage, Azure Blob Storage, Dropbox or a directory, with any server language.
+---
+
+import { Tabs, TabItem } from "@astrojs/starlight/components";
+
+Five stores are built in, for every server language. Uploads resume, finish and clean up the same way in all of them, so
+only the `store` option changes.
+
+| Store | Use it for |
+| --- | --- |
+| [S3](#s3-and-compatible-services) | AWS, and services with the same API such as Cloudflare R2, Supabase Storage, Backblaze B2, DigitalOcean Spaces, Wasabi, Tigris, Hetzner and MinIO |
+| [Google Cloud Storage](#google-cloud-storage) | Google Cloud and Firebase, with service accounts instead of S3 keys |
+| [Azure Blob Storage](#azure-blob-storage) | Azure, with Entra ID, a connection string or a SAS token |
+| [Dropbox](#dropbox) | Files that people open in Dropbox. All of them go to one account |
+| [Disk](#disk) | Development, tests, and apps on one server or a shared volume |
+
+Files of up to 80 GB work everywhere. The key is always `uploads/<route>/<upload ID>`.
+
+[The deploy guide](/guides/deploy/#storage-permissions) lists the permissions and lifecycle rule for each store.
+
+## S3 and compatible services
+
+<Tabs syncKey="server">
+<TabItem label="TypeScript">
+```bash
+npm install @aws-sdk/client-s3
+```
+
+```ts
+import { s3 } from "longshore/s3";
+
+store: s3({ bucket: "my-bucket", region: "eu-west-1" }),
+```
+
+It takes every other `S3Client` option too.
+</TabItem>
+<TabItem label="Python">
+```python
+from longshore_py.s3 import S3Store
+
+store = S3Store(bucket="my-bucket", region="eu-west-1")
+```
+
+Other options go to the boto3 client. Call `await store.close()` when the app shuts down.
+</TabItem>
+<TabItem label="Go">
+```go
+import "github.com/tbdsux/longshore/go/s3store"
+
+Store: s3store.New(client, "my-bucket"), // an *s3.Client from the AWS SDK v2
+```
+</TabItem>
+<TabItem label="Rust">
+```rust
+use longshore_rs::S3Store;
+
+.store(S3Store::new(client, "my-bucket")) // an aws_sdk_s3::Client
+```
+</TabItem>
+</Tabs>
+
+For another service, set its endpoint and region on the client:
+
+| Service | Endpoint | Region |
+| --- | --- | --- |
+| Cloudflare R2 | `https://ACCOUNT_ID.r2.cloudflarestorage.com` | `auto` |
+| Backblaze B2 | `https://s3.REGION.backblazeb2.com` | The one in the endpoint |
+| DigitalOcean Spaces | `https://REGION.digitaloceanspaces.com` | The one in the endpoint |
+| Supabase Storage | `https://PROJECT_REF.storage.supabase.co/storage/v1/s3`, with path-style addressing | The project's region |
+| Wasabi | `https://s3.REGION.wasabisys.com` | The one in the endpoint |
+| Tigris | `https://t3.storage.dev` | `auto` |
+| Hetzner Object Storage | `https://LOCATION.your-objectstorage.com` | The location, such as `fsn1` |
+| MinIO | Your server's address, with path-style addressing | `us-east-1` |
+
+```ts
+store: s3({
+  bucket: "my-bucket",
+  region: "auto",
+  endpoint: "https://ACCOUNT_ID.r2.cloudflarestorage.com",
+  credentials: { accessKeyId: process.env.R2_KEY_ID!, secretAccessKey: process.env.R2_SECRET! },
+}),
+```
+
+[Supabase drops](https://supabase.com/docs/guides/storage/uploads/s3-uploads) every multipart upload that isn't finished
+after 24 hours, so an upload can't resume after that.
+
+## Google Cloud Storage
+
+Longshore finds credentials the way Google's own libraries do: `gcloud auth application-default login` on your machine,
+and the attached service account on Google Cloud.
+
+<Tabs syncKey="server">
+<TabItem label="TypeScript">
+```bash
+npm install google-auth-library
+```
+
+```ts
+import { gcs } from "longshore/gcs";
+
+store: gcs({ bucket: "my-bucket" }),
+```
+
+It takes every `GoogleAuth` option too, such as `authClient` for credentials of your own. With workload identity federation, also
+set `GOOGLE_CLOUD_PROJECT`. Google's library otherwise asks another API for the project, which your account may not be
+allowed to use.
+</TabItem>
+<TabItem label="Python">
+```bash
+pip install "longshore-py[gcs]"
+```
+
+```python
+from longshore_py.gcs import GcsStore
+
+store = GcsStore(bucket="my-bucket")
+```
+
+Pass `credentials` to use other `google-auth` credentials. Call `await store.close()` when the app shuts down.
+</TabItem>
+<TabItem label="Go">
+```go
+import (
+	"github.com/tbdsux/longshore/go/gcsstore"
+	"golang.org/x/oauth2/google"
+)
+
+client, err := google.DefaultClient(ctx, "https://www.googleapis.com/auth/devstorage.read_write")
+
+Store: gcsstore.New(client, "my-bucket"),
+```
+
+Any `*http.Client` that adds credentials works.
+</TabItem>
+<TabItem label="Rust">
+```bash
+cargo add longshore-rs --features gcs
+cargo add google-cloud-auth
+```
+
+```rust
+use google_cloud_auth::credentials;
+use longshore_rs::GcsStore;
+
+.store(GcsStore::new(credentials::Builder::default().build()?, "my-bucket"))
+```
+</TabItem>
+</Tabs>
+
+For a [regional endpoint](https://docs.cloud.google.com/storage/docs/regional-endpoints), set `endpoint`. In Go, use
+`gcsstore.NewWithEndpoint(client, "my-bucket", "https://storage.europe-west3.rep.googleapis.com")`.
+
+### Firebase
+
+A Cloud Storage for Firebase bucket [is a Google Cloud Storage bucket](https://firebase.google.com/docs/storage/gcp-integration).
+Pass its name without `gs://`, such as `YOUR_PROJECT.firebasestorage.app`. The server's service account doesn't go through
+your Firebase security rules, so check access in `authorize`.
+
+## Azure Blob Storage
+
+Pass a client for the container. It decides how to sign in, so Entra ID, connection strings and SAS tokens all work
+where the SDK supports them.
+
+<Tabs syncKey="server">
+<TabItem label="TypeScript">
+```bash
+npm install @azure/storage-blob @azure/identity
+```
+
+```ts
+import { DefaultAzureCredential } from "@azure/identity";
+import { ContainerClient } from "@azure/storage-blob";
+import { azure } from "longshore/azure";
+
+store: azure(new ContainerClient("https://ACCOUNT.blob.core.windows.net/uploads", new DefaultAzureCredential())),
+```
+</TabItem>
+<TabItem label="Python">
+```bash
+pip install "longshore-py[azure]" azure-identity
+```
+
+```python
+from azure.identity.aio import DefaultAzureCredential
+from azure.storage.blob.aio import ContainerClient
+from longshore_py.azure import AzureStore
+
+container = ContainerClient("https://ACCOUNT.blob.core.windows.net", "uploads", credential=DefaultAzureCredential())
+store = AzureStore(container)
+```
+
+Use the client from `azure.storage.blob.aio`, and call `await container.close()` when the app shuts down.
+</TabItem>
+<TabItem label="Go">
+```go
+import (
+	"github.com/Azure/azure-sdk-for-go/sdk/azidentity"
+	"github.com/Azure/azure-sdk-for-go/sdk/storage/azblob/container"
+	"github.com/tbdsux/longshore/go/azurestore"
+)
+
+credential, err := azidentity.NewDefaultAzureCredential(nil)
+client, err := container.NewClient("https://ACCOUNT.blob.core.windows.net/uploads", credential, nil)
+
+Store: azurestore.New(client),
+```
+</TabItem>
+<TabItem label="Rust">
+```bash
+cargo add longshore-rs --features azure
+cargo add azure_storage_blob azure_identity
+```
+
+```rust
+use azure_identity::ManagedIdentityCredential;
+use azure_storage_blob::BlobContainerClient;
+use longshore_rs::AzureStore;
+
+let url = "https://ACCOUNT.blob.core.windows.net/uploads".parse()?;
+let container = BlobContainerClient::new(url, Some(ManagedIdentityCredential::new(None)?), None)?;
+
+.store(AzureStore::new(container))
+```
+
+On your own machine, use `DeveloperToolsCredential` instead.
+</TabItem>
+</Tabs>
+
+A cancelled upload briefly leaves an empty blob before it is deleted, because that is how Azure drops the parts. If you
+listen to blob events, ignore the ones with a size of zero.
+
+## Dropbox
+
+Every file goes to one Dropbox account, which is yours and not the user's. Dropbox is made for files that people open, and
+it limits how much an app can write at once. For many uploads at the same time, use one of the stores above.
+
+1. [Create an app](https://www.dropbox.com/developers/apps) with the access type App folder, so it can't see the rest of the
+   account. On the Permissions tab, turn on `files.content.write` and `files.metadata.read`.
+2. Open this address with your app key, signed in to the account that gets the files. It shows a code:
+
+   ```text
+   https://www.dropbox.com/oauth2/authorize?client_id=APP_KEY&response_type=code&token_access_type=offline
+   ```
+
+3. Trade the code for a refresh token, which is `refresh_token` in the answer:
+
+   ```bash
+   curl https://api.dropboxapi.com/oauth2/token -d code=CODE -d grant_type=authorization_code -d client_id=APP_KEY -d client_secret=APP_SECRET
+   ```
+
+The refresh token doesn't expire. Keep it as secret as a password.
+
+<Tabs syncKey="server">
+<TabItem label="TypeScript">
+```ts
+import { dropbox } from "longshore/dropbox";
+
+store: dropbox({
+  appKey: process.env.DROPBOX_APP_KEY!,
+  appSecret: process.env.DROPBOX_APP_SECRET!,
+  refreshToken: process.env.DROPBOX_REFRESH_TOKEN!,
+}),
+```
+</TabItem>
+<TabItem label="Python">
+```bash
+pip install "longshore-py[dropbox]"
+```
+
+```python
+from longshore_py.dropbox import DropboxStore
+
+store = DropboxStore(
+    app_key=os.environ["DROPBOX_APP_KEY"],
+    app_secret=os.environ["DROPBOX_APP_SECRET"],
+    refresh_token=os.environ["DROPBOX_REFRESH_TOKEN"],
+)
+```
+
+Call `await store.close()` when the app shuts down.
+</TabItem>
+<TabItem label="Go">
+```go
+import (
+	"github.com/tbdsux/longshore/go/dropboxstore"
+	"golang.org/x/oauth2"
+	"golang.org/x/oauth2/endpoints"
+)
+
+config := &oauth2.Config{
+	ClientID:     os.Getenv("DROPBOX_APP_KEY"),
+	ClientSecret: os.Getenv("DROPBOX_APP_SECRET"),
+	Endpoint:     endpoints.Dropbox,
+}
+client := config.Client(ctx, &oauth2.Token{RefreshToken: os.Getenv("DROPBOX_REFRESH_TOKEN")})
+
+Store: dropboxstore.New(client),
+```
+
+Any `*http.Client` that adds an access token works.
+</TabItem>
+<TabItem label="Rust">
+```bash
+cargo add longshore-rs --features dropbox
+```
+
+```rust
+use longshore_rs::DropboxStore;
+use std::env;
+
+.store(DropboxStore::new(
+    env::var("DROPBOX_APP_KEY")?,
+    env::var("DROPBOX_APP_SECRET")?,
+    env::var("DROPBOX_REFRESH_TOKEN")?,
+))
+```
+</TabItem>
+</Tabs>
+
+- An upload has to finish within seven days of its start. Dropbox then drops it.
+- A cancelled upload's parts also stay with Dropbox for those seven days, because it has no way to drop them earlier. They
+  never show up as a file.
+- The content type isn't saved with the file. You get it in every hook, and it is in the
+  [database table](/reference/database/).
+
+## Disk
+
+Files go into a directory, and nothing else is needed.
+
+<Tabs syncKey="server">
+<TabItem label="TypeScript">
+```ts
+import { disk } from "longshore/disk";
+
+store: disk({ directory: "/var/lib/my-app" }),
+```
+</TabItem>
+<TabItem label="Python">
+```python
+from longshore_py.disk import DiskStore
+
+store = DiskStore("/var/lib/my-app")
+```
+</TabItem>
+<TabItem label="Go">
+```go
+import "github.com/tbdsux/longshore/go/diskstore"
+
+Store: diskstore.New("/var/lib/my-app"),
+```
+</TabItem>
+<TabItem label="Rust">
+```rust
+use longshore_rs::DiskStore;
+
+.store(DiskStore::new("/var/lib/my-app"))
+```
+</TabItem>
+</Tabs>
+
+An unfinished file ends in `.part` and loses that ending once it is complete. The content type isn't saved with the file.
+You get it in every hook, and it is in the [database table](/reference/database/).
+
+:::caution
+Every server must see the same directory. On more than one machine, put it on a shared volume such as NFS or EFS, or use
+one of the other stores. A container's own disk is lost with the container.
+:::
+
+Don't serve the directory as static files. Anyone could then open uploads without your checks.
+
+## Your own store
+
+A store has six methods. Each step of an upload calls one of them:
+
+| Method | What it does |
+| --- | --- |
+| `create` | Starts an upload and returns an ID for it, which is saved and passed to the other methods |
+| `putPart` | Stores one part of 8 MB, or less at the end of the file, and returns its ETag. The same number again replaces the part |
+| `complete` | Turns the parts into a finished file. Must succeed if that already happened |
+| `size` | Returns the size of the finished file, or that there is none |
+| `abort` | Drops an unfinished upload. Must succeed if it is gone |
+| `delete` | Deletes a finished file. Must succeed if there is none |
+
+An unfinished file must never look finished. Longshore calls `complete` and `size` again after every failed `onStored`.
+
+<Tabs syncKey="server">
+<TabItem label="TypeScript">
+Return an object that matches the `Store` type from `longshore`.
+</TabItem>
+<TabItem label="Python">
+Write a class that matches the `Store` protocol from `longshore_py`. The methods are `async`, and `putPart` is
+`put_part`.
+</TabItem>
+<TabItem label="Go">
+Implement the `longshore.Store` interface. `Size` returns -1 if there is no file.
+</TabItem>
+<TabItem label="Rust">
+Implement the `Store` trait from `longshore_rs`. Write the methods as `async fn`, with `putPart` as `put_part`.
+</TabItem>
+</Tabs>

@@ -1,0 +1,5 @@
+# Ruff does everything else, but it has no rule for blank lines between statements.
+[flake8]
+exclude = .venv
+# A blank line before raise, return, for, async for, if, match, try and while, and after every block.
+select = BAS110, BAS111, BAS504, BAS505, BAS506, BAS507, BAS508, BAS509, BAS6, BAS7

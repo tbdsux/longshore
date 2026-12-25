@@ -1,0 +1,11 @@
+[project]
+name = "longshore-example-fastapi"
+version = "0.0.0"
+requires-python = ">=3.11"
+dependencies = ["fastapi", "longshore-py", "uvicorn"]
+
+[tool.uv.sources]
+longshore-py = { path = "../../python", editable = true }
+
+[tool.ruff]
+extend = "../../python/pyproject.toml"

@@ -1,0 +1,111 @@
+---
+title: Routes, limits and types
+description: Set size limits, allowed file types and typed input for each kind of upload.
+---
+
+import { Tabs, TabItem } from "@astrojs/starlight/components";
+
+A route is one kind of upload, such as `video` or `avatar`. Its name may use letters, digits, `-` and `_`. A mistake in a
+route, such as a missing `onStored`, stops your app at startup.
+
+## Size limit
+
+The limit is in bytes. TypeScript and Python also take strings such as `"500MB"`, and Go and Rust have an `MB` constant.
+One MB is 1,048,576 bytes everywhere.
+
+The client reads the limits from your server and checks each file before sending it. The server checks again.
+
+## File types
+
+List the exact MIME types you allow. Wildcards such as `image/*` are not supported.
+
+The server checks twice:
+
+1. **The declared type**, which the browser guesses from the file extension, must be in your list.
+2. **The real type**, detected from the first bytes of the file, must be in your list too. This happens before anything
+   is stored.
+
+A file that says it is an MP4 but isn't ends the upload with `type_not_allowed`.
+
+:::caution
+Text formats such as CSV, JSON and SVG have no signature, so only their declared type is checked. A route that allows
+`text/csv` also takes an HTML page or a program that says it is CSV. Treat the content as untrusted, and serve uploads
+from another domain, or with these headers:
+
+```text
+Content-Disposition: attachment
+X-Content-Type-Options: nosniff
+```
+:::
+
+Longshore recognizes common image, video, audio, PDF, Office and archive formats. The full list is in
+[`signatures.json`](https://github.com/tbdsux/longshore/blob/main/spec/signatures.json).
+
+## Input
+
+Input is a small JSON value that the client sends along, such as the project a file belongs to. It is checked against
+your schema when the upload starts, and every hook receives it. Together with the file name it can be about 6 KB.
+
+<Tabs syncKey="server">
+<TabItem label="TypeScript">
+Use any [Standard Schema](https://standardschema.dev) validator, such as Zod, Valibot or ArkType.
+
+```ts
+input: z.object({ projectId: z.string() }),
+```
+
+Leave `input` out if the route has none.
+</TabItem>
+<TabItem label="Python">
+Use a Pydantic model as the route's first type argument. Aliases are respected.
+
+```python
+class VideoRoute(Route[VideoInput, VideoResult]): ...
+```
+
+Use `Route[None, VideoResult]` if the route has none.
+</TabItem>
+<TabItem label="Go">
+Use a struct as the route's first type argument. `encoding/json` accepts missing fields, so check required ones in an
+optional `Validate` method. Its message goes to the client.
+
+```go
+func (in VideoInput) Validate() error {
+	if in.ProjectID == "" {
+		return errors.New("projectId is required")
+	}
+
+	return nil
+}
+```
+
+Use `struct{}` if the route has none.
+</TabItem>
+<TabItem label="Rust">
+Use any type that implements `Deserialize` and `JsonSchema`.
+
+```rust
+type Input = VideoInput;
+```
+
+Use `()` if the route has none.
+</TabItem>
+</Tabs>
+
+Input comes from the browser, so check in `authorize` that the user may use the IDs in it.
+
+## Upload limit
+
+One process handles 20 requests with file bytes at once and answers `503 busy` to the rest. Clients wait and try again.
+Each request holds an 8 MB part in memory.
+
+A connection that hardly sends anything can't keep its place. Every 512 KB must arrive within 60 seconds, which is about
+70 kbps. Otherwise the server ends the request, and the client continues from the last stored part. This doesn't stop someone
+who fills all the places on purpose, so also limit requests per user or address in front of a public route.
+
+| Server | Option |
+| --- | --- |
+| TypeScript | `createLongshore({ maxConcurrent: 40, … })` |
+| Python | `Longshore(max_concurrent=40, …)` |
+| Go | `longshore.Config{MaxConcurrent: 40, …}` |
+| Rust | `.max_concurrent(40)` |

@@ -1,0 +1,16 @@
+node_modules/
+dist/
+*.tgz
+.next/
+next-env.d.ts
+target/
+.venv/
+__pycache__/
+*.egg-info/
+.pytest_cache/
+.conformance/
+test-results/
+playwright-report/
+*.tsbuildinfo
+.DS_Store
+.astro/

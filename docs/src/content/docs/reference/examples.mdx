@@ -1,0 +1,43 @@
+---
+title: Complete examples
+description: A full, tested server in each language, and React, Vue, Svelte and Solid apps that work with all of them.
+---
+
+import { Code, Tabs, TabItem } from "@astrojs/starlight/components";
+import ts from "../../../../../examples/hono-ecs/server.ts?raw";
+import python from "../../../../../examples/fastapi/app.py?raw";
+import go from "../../../../../examples/go-http/main.go?raw";
+import rust from "../../../../../examples/axum/src/main.rs?raw";
+import react from "../../../../../examples/next-app/app/video-picker.tsx?raw";
+import vue from "../../../../../examples/vue-app/src/VideoPicker.vue?raw";
+import svelte from "../../../../../examples/svelte-app/src/VideoPicker.svelte?raw";
+import solid from "../../../../../examples/solid-app/src/video-picker.tsx?raw";
+
+These are the files from the repo's
+[`examples`](https://github.com/tbdsux/longshore/tree/main/examples) folder. Each server has the same `video` route,
+CORS settings, a health check and scheduled cleanup, plus a `Dockerfile`. Its README explains how to run them on your
+machine.
+
+:::caution
+The examples treat the bearer token as the user name. Replace that with your own session or token check.
+:::
+
+## Servers
+
+<Tabs syncKey="server">
+<TabItem label="TypeScript"><Code code={ts.trim()} lang="ts" title="examples/hono-ecs/server.ts" /></TabItem>
+<TabItem label="Python"><Code code={python.trim()} lang="python" title="examples/fastapi/app.py" /></TabItem>
+<TabItem label="Go"><Code code={go.trim()} lang="go" title="examples/go-http/main.go" /></TabItem>
+<TabItem label="Rust"><Code code={rust.trim()} lang="rust" title="examples/axum/src/main.rs" /></TabItem>
+</Tabs>
+
+## Browser apps
+
+Each component works with every server above. Only the endpoint and the type import change.
+
+<Tabs syncKey="framework">
+<TabItem label="React"><Code code={react.trim()} lang="tsx" title="examples/next-app/app/video-picker.tsx" /></TabItem>
+<TabItem label="Vue"><Code code={vue.trim()} lang="vue" title="examples/vue-app/src/VideoPicker.vue" /></TabItem>
+<TabItem label="Svelte"><Code code={svelte.trim()} lang="svelte" title="examples/svelte-app/src/VideoPicker.svelte" /></TabItem>
+<TabItem label="Solid"><Code code={solid.trim()} lang="tsx" title="examples/solid-app/src/video-picker.tsx" /></TabItem>
+</Tabs>

@@ -1,0 +1,15 @@
+:root {
+  color-scheme: light dark;
+  font: 16px/1.5 system-ui, sans-serif;
+}
+main {
+  max-width: 32rem;
+  margin: 4rem auto;
+  padding: 0 1rem;
+}
+progress {
+  width: 100%;
+}
+button {
+  margin-right: 0.5rem;
+}

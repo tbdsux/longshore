@@ -1,0 +1,124 @@
+{
+  "insert": {
+    "filter": { "_id": "$1" },
+    "update": {
+      "$setOnInsert": {
+        "route": "$2",
+        "object_key": "$3",
+        "owner": "$4",
+        "input": "$5",
+        "content_type": "$6",
+        "size": "$7",
+        "multipart_id": "$8",
+        "file_name": "$9",
+        "stored_bytes": 0,
+        "parts": "[]",
+        "status": "uploading",
+        "result": null,
+        "failure_reason": null,
+        "lock_token": null,
+        "lock_expires_at": null,
+        "release_requested": false
+      },
+      "$currentDate": { "created_at": true, "updated_at": true }
+    },
+    "upsert": true
+  },
+  "get": {
+    "filter": { "_id": "$1" },
+    "columns": ["_id", "route", "object_key", "owner", "input", "file_name", "content_type", "size", "stored_bytes", "multipart_id", "parts", "status", "result", "failure_reason"]
+  },
+  "delete": {
+    "filter": { "_id": "$1" },
+    "delete": true
+  },
+  "lock": {
+    "filter": {
+      "_id": "$1",
+      "status": "uploading",
+      "$or": [{ "lock_token": null }, { "$expr": { "$lt": ["$lock_expires_at", "$$NOW"] } }]
+    },
+    "update": [
+      { "$set": { "lock_token": "$2", "lock_expires_at": { "$add": ["$$NOW", 15000] }, "release_requested": false, "updated_at": "$$NOW" } }
+    ],
+    "columns": ["_id", "route", "object_key", "owner", "input", "file_name", "content_type", "size", "stored_bytes", "multipart_id", "parts", "status", "result", "failure_reason"]
+  },
+  "lock_stale": {
+    "filter": {
+      "status": "uploading",
+      "_id": { "$gt": "$2" },
+      "$or": [{ "lock_token": null }, { "$expr": { "$lt": ["$lock_expires_at", "$$NOW"] } }],
+      "$expr": {
+        "$lt": [
+          "$updated_at",
+          { "$subtract": ["$$NOW", { "$multiply": [1000, { "$cond": [{ "$eq": ["$stored_bytes", "$size"] }, { "$min": [60, "$3"] }, "$3"] }] }] }
+        ]
+      }
+    },
+    "update": [{ "$set": { "lock_token": "$1", "lock_expires_at": { "$add": ["$$NOW", 15000] }, "release_requested": false } }],
+    "sort": { "_id": 1 },
+    "columns": ["_id", "route", "object_key", "owner", "input", "file_name", "content_type", "size", "stored_bytes", "multipart_id", "parts", "status", "result", "failure_reason"]
+  },
+  "request_release": {
+    "filter": { "_id": "$1", "lock_token": { "$ne": null } },
+    "update": { "$set": { "release_requested": true } }
+  },
+  "renew": {
+    "filter": { "_id": "$1", "lock_token": "$2" },
+    "update": [{ "$set": { "lock_expires_at": { "$add": ["$$NOW", 15000] } } }],
+    "columns": ["release_requested"]
+  },
+  "save_part": {
+    "filter": { "_id": "$1", "lock_token": "$2" },
+    "update": [
+      {
+        "$set": {
+          "stored_bytes": "$3",
+          "parts": {
+            "$cond": [
+              { "$eq": ["$parts", "[]"] },
+              { "$literal": "$4" },
+              {
+                "$concat": [
+                  { "$substrBytes": ["$parts", 0, { "$subtract": [{ "$strLenBytes": "$parts" }, 1] }] },
+                  ",",
+                  { "$substrBytes": [{ "$literal": "$4" }, 1, -1] }
+                ]
+              }
+            ]
+          },
+          "updated_at": "$$NOW"
+        }
+      }
+    ]
+  },
+  "mark_stored": {
+    "filter": { "_id": "$1", "lock_token": "$2" },
+    "update": {
+      "$set": { "status": "stored", "result": "$3", "lock_token": null, "lock_expires_at": null, "release_requested": false },
+      "$currentDate": { "updated_at": true }
+    }
+  },
+  "mark_failed": {
+    "filter": { "_id": "$1", "lock_token": "$2" },
+    "update": {
+      "$set": { "status": "failed", "failure_reason": "$3", "lock_token": null, "lock_expires_at": null, "release_requested": false },
+      "$currentDate": { "updated_at": true }
+    }
+  },
+  "mark_expired": {
+    "filter": {
+      "_id": "$1",
+      "lock_token": "$2",
+      "$expr": { "$lt": ["$updated_at", { "$subtract": ["$$NOW", { "$multiply": [1000, "$3"] }] }] }
+    },
+    "update": {
+      "$set": { "status": "failed", "failure_reason": "expired", "lock_token": null, "lock_expires_at": null, "release_requested": false },
+      "$currentDate": { "updated_at": true }
+    }
+  },
+  "unlock": {
+    "filter": { "_id": "$1", "lock_token": "$2" },
+    "update": { "$set": { "lock_token": null, "lock_expires_at": null, "release_requested": false } }
+  }
+}

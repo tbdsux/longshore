@@ -1,0 +1,85 @@
+---
+title: Types for the frontend
+description: Get checked route names, inputs and results in TypeScript from a server in any language.
+---
+
+import { Tabs, TabItem } from "@astrojs/starlight/components";
+
+The client needs one type, `Uploads`. With it, a wrong route name or input doesn't compile, and results are typed.
+
+<Tabs syncKey="server">
+<TabItem label="TypeScript">
+Export the type of your server and import it as a type:
+
+```ts title="lib/uploads.ts"
+export type Uploads = typeof uploads;
+```
+
+```ts
+import type { Uploads } from "@/lib/uploads";
+```
+
+Results are typed as they look after JSON, so a `Date` that you return from `onStored` is a `string` in the browser.
+</TabItem>
+<TabItem label="Python">
+Export your Pydantic models, then generate the type:
+
+```bash
+python -m longshore_py schema uploads:uploads > longshore.json
+npx longshore generate longshore.json --out src/uploads.gen.ts
+```
+
+`uploads:uploads` is the module and the name of your `Longshore` object in it.
+</TabItem>
+<TabItem label="Go">
+Write the schema from your app, for example from a subcommand:
+
+```go
+if len(os.Args) > 1 && os.Args[1] == "schema" {
+	if err := uploads.WriteSchema(os.Stdout); err != nil {
+		log.Fatal(err)
+	}
+
+	return
+}
+```
+
+```bash
+go run . schema > longshore.json
+npx longshore generate longshore.json --out src/uploads.gen.ts
+```
+
+Field names come from `json` tags. Nil slices and maps are `null` in JSON, so their types include `null`.
+</TabItem>
+<TabItem label="Rust">
+Write the schema from your app, for example behind a flag:
+
+```rust
+if std::env::args().nth(1).as_deref() == Some("schema") {
+    uploads.write_schema(std::fs::File::create("longshore.json")?)?;
+
+    return Ok(());
+}
+```
+
+```bash
+cargo run -- schema
+npx longshore generate longshore.json --out src/uploads.gen.ts
+```
+
+Field names are the ones Serde writes.
+</TabItem>
+</Tabs>
+
+## Keep it up to date
+
+Commit the generated file, and let CI fail when it no longer matches the server:
+
+```bash
+npx longshore generate longshore.json --out src/uploads.gen.ts
+git diff --exit-code src/uploads.gen.ts
+```
+
+:::note
+A type that contains itself, such as a tree, becomes `unknown` where it repeats.
+:::

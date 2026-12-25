@@ -1,0 +1,8 @@
+**/node_modules
+**/dist
+**/target
+**/.venv
+**/.next
+**/__pycache__
+.git
+.conformance

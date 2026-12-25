@@ -1,0 +1,105 @@
+---
+title: Write safe hooks
+description: What each hook is for, when it runs, and how to make it safe to run twice.
+---
+
+import { Tabs, TabItem } from "@astrojs/starlight/components";
+
+| Hook | Runs | Use it to |
+| --- | --- | --- |
+| `onStart` | Once, before any bytes are stored | Create your own row for the file |
+| `onStored` | At least once, after the file is stored and its size was checked | Mark the file ready, queue work, return the result |
+| `onFailed` | At least once when an upload is cancelled, rejected or expired | Mark the file failed |
+
+`onStored` is required. Python and Rust use snake case, and Go uses `OnStart`, `OnStored` and `OnFailed`. No hook runs for
+uploads of [a route that you removed](/guides/cleanup/#remove-a-route).
+
+## Make repeats harmless
+
+`onStored` runs again if it failed, or if the server died before its result was saved. Give every step the same outcome
+each time.
+
+- **Update by ID.** Set `status = 'ready'` where the ID matches. Don't add to a counter.
+- **Use the upload ID as the job ID**, so your queue drops duplicates.
+- **Check in the worker too.** A queue only remembers a job ID for a while, so a worker should see whether the file was
+  already processed.
+- **Put it in one transaction** if several rows must change together.
+
+:::danger
+Don't charge a card, send an email or call another service directly from `onStored`. Queue a job with the upload ID and
+do it there, once.
+:::
+
+## If a hook fails
+
+| Hook | What happens |
+| --- | --- |
+| `onStart` | The upload is undone, and the client starts over |
+| `onStored` | The file is kept, the client gets `callback_failed` and tries again. [Cleanup](/guides/cleanup/) tries later if the client is gone |
+| `onFailed` | The upload stays open, and the client or cleanup tries again |
+
+The error is logged on the server and never sent to the client. TypeScript logs to `console.error`, Python to the
+`longshore_py` logger, Go to `slog` and Rust to `tracing`.
+
+## Keep `onStored` short
+
+The client waits for it, and load balancers cut requests that stay silent, often after 60 seconds. If that happens the
+client asks again and receives the saved result once it is ready, but the user has been waiting. Transcode, scan and
+resize files in a job.
+
+Hooks keep running when the browser disconnects.
+
+## What a hook receives
+
+There is no request, because cleanup can run `onStored` and `onFailed` when no browser is there.
+
+<Tabs syncKey="server">
+<TabItem label="TypeScript">
+```ts
+{
+  uploadId: string;
+  key: string; // the object's key in your storage
+  owner: string; // what authorize returned
+  input: { projectId: string };
+  file: { name: string | null; type: string; size: number };
+}
+```
+
+`onFailed` also gets `reason`: `"cancelled"`, `"type_not_allowed"` or `"expired"`.
+</TabItem>
+<TabItem label="Python">
+```python
+upload.id
+upload.key  # the object's key in your storage
+upload.owner  # what authorize returned
+upload.input.project_id
+upload.file.name, upload.file.type, upload.file.size
+```
+
+`on_failed` also gets `reason`: `"cancelled"`, `"type_not_allowed"` or `"expired"`.
+</TabItem>
+<TabItem label="Go">
+```go
+u.ID
+u.Key   // the object's key in your storage
+u.Owner // what Authorize returned
+u.Input.ProjectID
+u.File.Name, u.File.Type, u.File.Size
+```
+
+`OnFailed` also gets a `longshore.Reason`: `ReasonCancelled`, `ReasonTypeNotAllowed` or `ReasonExpired`.
+</TabItem>
+<TabItem label="Rust">
+```rust
+upload.id;
+upload.key; // the object's key in your storage
+upload.owner; // what authorize returned
+upload.input.project_id;
+(upload.file.name, upload.file.content_type, upload.file.size);
+```
+
+`on_failed` also gets a `Reason`: `Cancelled`, `TypeNotAllowed` or `Expired`.
+</TabItem>
+</Tabs>
+
+The file name comes from the user. Show it, but don't use it as a path or key.

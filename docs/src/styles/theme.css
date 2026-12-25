@@ -1,0 +1,228 @@
+/*
+ * The Longshore theme. Colors come from a ship's running lights, green to starboard and red to port. Callouts come from
+ * the International Code of Signals, the flags that ships and ports use to talk to each other.
+ */
+:root {
+  --flag-blue: #0b4ea2;
+  --flag-red: #c8202f;
+  --hull: #00513f;
+  --lamp: #8fe6c4;
+  --stored: #23a07f;
+
+  --sl-font: "Atkinson Hyperlegible Next Variable";
+  --sl-font-mono: "Atkinson Hyperlegible Mono Variable";
+  --font-heading: "Archivo Variable", var(--__sl-font);
+
+  --sl-text-h1: 2rem;
+  --sl-text-h2: 1.5rem;
+  --sl-text-h3: 1.2rem;
+  --sl-text-h4: 1.0625rem;
+  --sl-text-body: 1.0625rem;
+  --sl-line-height: 1.65;
+  --sl-content-width: 46rem;
+
+  /* Night harbor */
+  --sl-color-white: #fff;
+  --sl-color-gray-1: #e8f2ee;
+  --sl-color-gray-2: #c5d9d1;
+  --sl-color-gray-3: #8fb3a6;
+  --sl-color-gray-4: #5c8a7b;
+  --sl-color-gray-5: #2a5446;
+  --sl-color-gray-6: #153a2f;
+  --sl-color-black: #0b261e;
+  --sl-color-accent-low: #153a2f;
+  --sl-color-accent: #23a07f;
+  --sl-color-accent-high: var(--lamp);
+  --sl-color-bg-nav: var(--hull);
+  --sl-color-bg-sidebar: var(--sl-color-bg);
+  --sl-color-hairline: var(--sl-color-gray-5);
+  --sl-color-hairline-shade: var(--sl-color-gray-5);
+  --sl-color-backdrop-overlay: rgb(6 28 21 / 0.7);
+}
+
+:root[data-theme="light"] {
+  --hull: #00614f;
+  --stored: var(--hull);
+
+  --sl-color-white: #0b261e;
+  --sl-color-gray-1: #17392f;
+  --sl-color-gray-2: #2b493f;
+  --sl-color-gray-3: #4f6b61;
+  --sl-color-gray-4: #819a90;
+  --sl-color-gray-5: #c1d1ca;
+  --sl-color-gray-6: #e5eeea;
+  --sl-color-gray-7: #f2f7f5;
+  --sl-color-black: #fff;
+  --sl-color-accent-low: #d3ece2;
+  --sl-color-accent: var(--hull);
+  --sl-color-accent-high: #00402f;
+  --sl-color-bg-nav: var(--hull);
+  --sl-color-hairline: var(--sl-color-gray-5);
+  --sl-color-hairline-shade: var(--sl-color-gray-5);
+  --sl-color-backdrop-overlay: rgb(11 38 30 / 0.5);
+}
+
+@media (min-width: 50em) {
+  :root {
+    --sl-text-h1: 2.375rem;
+  }
+}
+
+/* Headings: wide and heavy, like the lettering on a container. */
+h1,
+.sl-markdown-content :is(h2, h3, h4):not(:where(.not-content *)),
+.site-title {
+  font-family: var(--font-heading);
+  font-stretch: 115%;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+.sl-markdown-content h2:not(:where(.not-content *)) {
+  margin-top: 2.75rem;
+}
+
+/* The header is painted like a hull in both themes, so it always uses light text. */
+header.header {
+  --sl-color-white: #fff;
+  --sl-color-gray-1: #fff;
+  --sl-color-gray-2: #dff3eb;
+  --sl-color-gray-5: rgb(255 255 255 / 0.35);
+  --sl-color-text-accent: #fff;
+  --sl-color-text: #fff;
+  border-bottom: 0;
+}
+header.header .site-title {
+  font-size: 1.25rem;
+  gap: 0.75rem;
+}
+header.header .site-title img {
+  height: 1.625rem;
+}
+@media (min-width: 50em) {
+  header.header button[data-open-modal] {
+    background: rgb(0 0 0 / 0.2);
+    border-radius: 3px;
+  }
+  header.header button[data-open-modal] > kbd {
+    background: rgb(255 255 255 / 0.18);
+  }
+}
+header.header select option {
+  background: var(--hull);
+  color: #fff;
+}
+/* Search results open over the page, so they go back to the page's colors. */
+header.header dialog {
+  --sl-color-text: var(--sl-color-gray-2);
+}
+:root[data-theme="light"] header.header dialog {
+  --sl-color-white: #0b261e;
+  --sl-color-gray-1: #17392f;
+  --sl-color-gray-2: #2b493f;
+  --sl-color-gray-5: #c1d1ca;
+  --sl-color-text-accent: var(--hull);
+}
+:root:not([data-theme="light"]) header.header dialog {
+  --sl-color-gray-2: #c5d9d1;
+  --sl-color-gray-5: #2a5446;
+  --sl-color-text-accent: var(--lamp);
+}
+
+:focus-visible {
+  outline: 3px solid var(--sl-color-text-accent);
+  outline-offset: 2px;
+}
+header.header :focus-visible {
+  outline-color: var(--lamp);
+}
+
+.sidebar-content a[aria-current="page"] {
+  border-radius: 3px;
+}
+.sidebar-content .large {
+  font-size: 1rem;
+}
+
+/* Callouts fly the flag that a ship would. */
+.starlight-aside {
+  /* P: all persons should report on board */
+  --flag: linear-gradient(#fff, #fff) center / 40% 40% no-repeat var(--flag-blue);
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: 1rem;
+  padding: 1rem 1rem 1.125rem;
+  border: 1px solid var(--sl-color-gray-5);
+  border-radius: 3px;
+  background: none;
+}
+.starlight-aside::before {
+  content: "";
+  grid-row: 1 / span 2;
+  width: 2.25rem;
+  height: 1.625rem;
+  background: var(--flag);
+  outline: 1px solid rgb(11 38 30 / 0.35);
+}
+.starlight-aside--tip {
+  /* C: affirmative */
+  --flag: linear-gradient(var(--flag-blue) 20%, #fff 20% 40%, var(--flag-red) 40% 60%, #fff 60% 80%, var(--flag-blue) 80%);
+}
+.starlight-aside--caution {
+  /* U: you are running into danger */
+  --flag: conic-gradient(#fff 25%, var(--flag-red) 25% 50%, #fff 50% 75%, var(--flag-red) 75%);
+}
+.starlight-aside--danger {
+  --flag: var(--flag-red); /* B: I am carrying dangerous goods */
+}
+.starlight-aside--danger::before {
+  clip-path: polygon(0 0, 100% 0, 78% 50%, 100% 100%, 0 100%);
+}
+.starlight-aside > * {
+  grid-column: 2;
+  min-width: 0;
+}
+.starlight-aside__title {
+  color: var(--sl-color-white);
+  font-size: 1.0625rem;
+  min-height: 1.625rem;
+}
+.starlight-aside__icon {
+  display: none;
+}
+.starlight-aside__title + .starlight-aside__content {
+  margin-top: 0.25rem;
+}
+.starlight-aside__content a {
+  color: var(--sl-color-text-accent);
+}
+
+.sl-link-button {
+  border-radius: 3px;
+}
+
+.pagination-links a {
+  border-radius: 3px;
+  box-shadow: none;
+}
+.pagination-links .link-title {
+  font-size: 1.125rem;
+}
+
+/* On small screens the page's contents sit below the header, on the page's own background. */
+mobile-starlight-toc nav {
+  background: var(--sl-color-bg);
+}
+
+.sl-markdown-content :is(th, td):not(:where(.not-content *)) {
+  vertical-align: top;
+}
+.sl-markdown-content code:not(:where(.not-content *, pre *)) {
+  border-radius: 2px;
+  overflow-wrap: break-word;
+}
+.sl-markdown-content :is(h2, h3, h4) code:not(:where(.not-content *)) {
+  padding: 0;
+  background: none;
+  font-size: 0.95em;
+}

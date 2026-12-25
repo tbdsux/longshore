@@ -1,0 +1,22 @@
+{
+  "name": "longshore-repo",
+  "private": true,
+  "type": "module",
+  "workspaces": ["js", "spec/conformance", "examples/hono-ecs", "examples/next-app", "examples/vue-app", "examples/svelte-app", "examples/solid-app", "docs"],
+  "scripts": {
+    "sync": "node spec/sync.mjs",
+    "build": "npm run build -w longshore",
+    "test": "npm test -w longshore",
+    "conformance": "node spec/conformance/run.ts",
+    "docs": "npm run dev -w longshore-docs",
+    "lint": "oxlint"
+  },
+  "devDependencies": {
+    "@stylistic/eslint-plugin": "^6.1.1",
+    "oxlint": "^1.99.0",
+    "typescript": "^7.1.2"
+  },
+  "overrides": {
+    "vue-tsc": { "typescript": "^6.0.3" }
+  }
+}
