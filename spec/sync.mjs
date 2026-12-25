@@ -43,7 +43,7 @@ export const mongodbOperations: Record<string, Operation> = ${read("mongodb.json
 
 export const redisScript = ${JSON.stringify(read("redis.lua"))};
 
-export const signatures: { types: string[]; match: { offset?: number; within?: number; hex: string }[] }[] = ${read("signatures.json").trim()};
+export const signatures: { types: string[]; match: { offset?: number; within?: number; hex: string }[]; weak?: boolean }[] = ${read("signatures.json").trim()};
 `,
 );
 

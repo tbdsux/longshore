@@ -5,6 +5,8 @@ use std::sync::LazyLock;
 struct Rule {
     types: Vec<String>,
     r#match: Vec<Match>,
+    #[serde(default)]
+    weak: bool,
 }
 
 #[derive(Deserialize)]
@@ -47,9 +49,12 @@ impl Match {
 
 /// Applies the type rules in spec/protocol.md to the start of a file.
 pub(crate) fn type_allowed(head: &[u8], declared: &str, allowed: &[String]) -> bool {
-    match RULES.iter().find(|rule| rule.r#match.iter().all(|m| m.matches(head))) {
+    let has_rule = RULES.iter().any(|rule| rule.types.iter().any(|t| t == declared));
+    let mut rules = RULES.iter().filter(|rule| has_rule || !rule.weak);
+
+    match rules.find(|rule| rule.r#match.iter().all(|m| m.matches(head))) {
         Some(rule) => rule.types.iter().any(|t| allowed.contains(t)),
-        None => !RULES.iter().any(|rule| rule.types.iter().any(|t| t == declared)),
+        None => !has_rule,
     }
 }
 
@@ -63,7 +68,7 @@ mod tests {
         let zip = |first: &[u8]| {
             [b"PK\x03\x04", &[b'.'; 26][..], first, &[b'x'; 9000], b"word/document.xml"].concat()
         };
-        let cases: [(&[u8], &str, bool); 13] = [
+        let cases: [(&[u8], &str, bool); 20] = [
             (b"\xff\xd8\xff\xe0", "image/jpeg", true),
             (b"RIFF1234WAVE", "image/webp", false),
             (b"\0\0\0\x14ftypqt  ", "video/quicktime", true),
@@ -76,6 +81,13 @@ mod tests {
             (b"The free software", "text/plain", true),
             (b"\0\0\x04\0free", "video/quicktime", true),
             (b"a,b\n1,2", "text/csv", true),
+            (b"PK\x03\x04....\0word/notes.txt", "application/zip", true),
+            (b"\0\0\x01\0\x01\0\x10\x10\0\0", "image/x-icon", true),
+            (b"\0\0\x01\0free", "video/quicktime", true),
+            (b"col,mdate,val", "text/csv", true),
+            (b"ID3,name", "text/csv", true),
+            (b"\x12\x34\x56\x78mdat", "video/quicktime", true),
+            (b"\x12\x34\x56\x78mdat", "video/mp4", false),
             (b"<html>", "image/png", false),
         ];
 

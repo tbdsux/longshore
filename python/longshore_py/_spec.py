@@ -20,7 +20,11 @@ MONGODB_OPERATIONS: dict[str, Any] = json.loads((_spec / "mongodb.json").read_te
 REDIS_SCRIPT = (_spec / "redis.lua").read_text("utf-8")
 
 _RULES = [
-    (rule["types"], [(m.get("offset"), m.get("within"), bytes.fromhex(m["hex"])) for m in rule["match"]])
+    (
+        rule["types"],
+        rule.get("weak", False),
+        [(m.get("offset"), m.get("within"), bytes.fromhex(m["hex"])) for m in rule["match"]],
+    )
     for rule in json.loads((_spec / "signatures.json").read_text("utf-8"))
 ]
 
@@ -34,8 +38,13 @@ def positional(query: str, args: Sequence[Any], mark: str) -> tuple[str, list[An
 
 def type_allowed(head: bytes | bytearray, declared: str, allowed: list[str]) -> bool:
     """Applies the type rules in spec/protocol.md to the start of a file."""
-    for types, match in _RULES:
+    has_rule = any(declared in types for types, _, _ in _RULES)
+
+    for types, weak, match in _RULES:
+        if weak and not has_rule:
+            continue
+
         if all(head.startswith(b, offset) if within is None else b in head[:within] for offset, within, b in match):
             return any(type in allowed for type in types)
 
-    return not any(declared in types for types, _ in _RULES)
+    return not has_rule

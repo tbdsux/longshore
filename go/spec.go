@@ -24,6 +24,7 @@ type signature struct {
 		Within int
 		Hex    hexBytes
 	}
+	Weak bool
 }
 
 var signatures = func() (list []signature) {
@@ -50,9 +51,10 @@ func (s signature) matches(head []byte) bool {
 
 // typeAllowed applies the type rules in spec/protocol.md to the start of a file.
 func typeAllowed(head []byte, declared string, allowed []string) bool {
-	if i := slices.IndexFunc(signatures, func(s signature) bool { return s.matches(head) }); i >= 0 {
+	hasRule := slices.ContainsFunc(signatures, func(s signature) bool { return slices.Contains(s.Types, declared) })
+	if i := slices.IndexFunc(signatures, func(s signature) bool { return (hasRule || !s.Weak) && s.matches(head) }); i >= 0 {
 		return slices.ContainsFunc(signatures[i].Types, func(t string) bool { return slices.Contains(allowed, t) })
 	}
 
-	return !slices.ContainsFunc(signatures, func(s signature) bool { return slices.Contains(s.Types, declared) })
+	return !hasRule
 }

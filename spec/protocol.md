@@ -265,8 +265,12 @@ matching rule wins.
 - **No rule matched:** the declared type must not appear in any rule. Text formats such as CSV have no signature, so
   their declared type is all there is.
 
-Some rules for Office files look for a folder name with a zero byte before it. In a ZIP file, that byte belongs to the length
-that comes before each name. It keeps `password/` from being taken for `word/`.
+A rule with `weak` looks for letters that text can start with too, such as `mdat` in `col,mdate`. It is skipped if the declared
+type doesn't appear in any rule.
+
+Office files are ZIP files, so their rules also have the types of ZIP. Some of them look for a folder name with a zero byte before
+it. In a ZIP file, that byte belongs to the length that comes before each name. It keeps `password/` from being taken for
+`word/`.
 
 ## Cleanup
 

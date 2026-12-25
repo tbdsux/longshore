@@ -157,6 +157,13 @@ def test_a_route_is_registered_once() -> None:
         (b"The free software", "text/plain", True),
         (b"\0\0\4\0free", "video/quicktime", True),
         (b"a,b\n1,2", "text/csv", True),
+        (b"PK\3\4....\0word/notes.txt", "application/zip", True),
+        (b"\0\0\1\0\1\0\x10\x10\0\0", "image/x-icon", True),
+        (b"\0\0\1\0free", "video/quicktime", True),
+        (b"col,mdate,val", "text/csv", True),
+        (b"ID3,name", "text/csv", True),
+        (b"\x12\x34\x56\x78mdat", "video/quicktime", True),
+        (b"\x12\x34\x56\x78mdat", "video/mp4", False),
         (b"<html>", "image/png", False),
     ],
 )

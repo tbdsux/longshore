@@ -120,6 +120,13 @@ func TestTypeAllowed(t *testing.T) {
 		{"text that starts like a QuickTime atom", "The free software", "text/plain", true},
 		{"quicktime that starts with free space", "\x00\x00\x04\x00free", "video/quicktime", true},
 		{"csv has no signature", "a,b\n1,2", "text/csv", true},
+		{"a zip of a folder called word", "PK\x03\x04....\x00word/notes.txt", "application/zip", true},
+		{"icon", "\x00\x00\x01\x00\x01\x00\x10\x10\x00\x00", "image/x-icon", true},
+		{"quicktime whose first atom has the size of an icon's signature", "\x00\x00\x01\x00free", "video/quicktime", true},
+		{"csv with mdat where QuickTime has it", "col,mdate,val", "text/csv", true},
+		{"csv that starts like an MP3", "ID3,name", "text/csv", true},
+		{"quicktime that starts with a large mdat", "\x12\x34\x56\x78mdat", "video/quicktime", true},
+		{"quicktime that starts with a large mdat is not mp4", "\x12\x34\x56\x78mdat", "video/mp4", false},
 		{"html claiming to be png", "<html>", "image/png", false},
 		{"shorter than a signature", "\x89P", "image/png", false},
 	} {
