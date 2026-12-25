@@ -70,3 +70,6 @@ server := &http.Server{
 Middleware that wraps `http.ResponseWriter` should have an `Unwrap() http.ResponseWriter` method. Longshore uses it to
 stop a chunk that is too slow, or that stalled before the client reconnected. Without it, slow chunks are never cut, and a
 client that reconnects waits about 17 seconds for the old lock to expire.
+
+If Longshore answers before the whole chunk has arrived, it reads the rest for up to 60 seconds before the handler returns.
+Middleware that measures time counts that too.

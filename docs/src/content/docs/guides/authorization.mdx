@@ -104,6 +104,15 @@ A public route has to say so. Without it, a route with no `authorize` stops your
 
 Anyone who knows an upload's ID can then continue or cancel it. IDs are random and only the uploader receives one.
 
+## What anyone can see
+
+`authorize` doesn't guard these two answers:
+
+- **The limits.** `GET` on the upload path lists the name, size limit and types of every route, so that the client can check a
+  file first. Don't put anything secret in a route's name.
+- **Whether an ID exists.** An unknown ID is a 404 and someone else's upload a 401 or 403. IDs are random, so nobody can guess
+  one.
+
 ## Cookies and tokens
 
 Cookies work without setup when the page and the server share an origin. For bearer tokens, pass

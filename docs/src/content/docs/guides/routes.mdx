@@ -13,7 +13,8 @@ route, such as a missing `onStored`, stops your app at startup.
 The limit is in bytes. TypeScript and Python also take strings such as `"500MB"`, and Go and Rust have an `MB` constant.
 One MB is 1,048,576 bytes everywhere.
 
-The client reads the limits from your server and checks each file before sending it. The server checks again.
+The client reads the limits from your server and checks each file before sending it. The server checks again. The limits are
+[open to everyone](/guides/authorization/#what-anyone-can-see).
 
 ## File types
 
@@ -48,6 +49,8 @@ Longshore recognizes common image, video, audio, PDF, Office and archive formats
 
 Input is a small JSON value that the client sends along, such as the project a file belongs to. It is checked against
 your schema when the upload starts, and every hook receives it. Together with the file name it can be about 6 KB.
+
+Send IDs above 9,007,199,254,740,991 as strings. JavaScript rounds larger numbers, in the browser and in a TypeScript server.
 
 <Tabs syncKey="server">
 <TabItem label="TypeScript">

@@ -118,6 +118,8 @@ If your own server also runs nginx or Traefik, that one needs its settings from 
 - **Path.** Pass on the full path, with `/api/upload` in it.
 - **Methods and headers.** Let `GET`, `POST`, `PATCH`, `HEAD`, `DELETE` and `OPTIONS` through, with all their headers. Firewalls
   may block `PATCH`, `DELETE` or the content type `application/offset+octet-stream`.
+- **Rules by method.** As tus requires, the header `X-HTTP-Method-Override` replaces the method of any request, even a `GET`. If
+  the proxy itself allows or blocks requests by their method, let it remove this header. Longshore's client never sends it.
 - **Cache.** Leave the upload path out of it. Some caches, such as the one in nginx, turn `HEAD` into `GET`, which your app
   answers with 404.
 

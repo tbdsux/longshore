@@ -102,6 +102,9 @@ For Google Cloud Storage:
 Azure and Dropbox drop the parts of an unfinished upload by themselves after a week. On disk, delete `.part` files that
 haven't changed for longer than your cleanup age.
 
+On Azure, Longshore drops parts sooner by creating an empty blob and deleting it. A server that dies between the two leaves the
+empty blob, which you can delete.
+
 ## Cleanup
 
 Schedule it, for example every five minutes. It finishes uploads whose tab closed after the last byte, and expires

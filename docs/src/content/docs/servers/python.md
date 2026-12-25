@@ -58,6 +58,9 @@ app.mount("/api/upload", uploads.asgi())
 FastAPI and Starlette need both lines. `mount` alone answers `/api/upload` with a redirect to `/api/upload/`, which sends
 every create request twice and breaks behind a load balancer that ends TLS.
 
+If Longshore answers before the whole chunk has arrived, it reads the rest for up to 60 seconds before the request ends.
+Middleware that measures time counts that too.
+
 In an ASGI app without mounting, send every path under `/api/upload` to `uploads.asgi("/api/upload")`.
 
 :::caution

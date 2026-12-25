@@ -51,6 +51,20 @@ below are for Postgres. In MySQL, write the age as `utc_timestamp() - interval 7
 Read from this table if it helps, but change it only through Longshore. Keep your own data about files in your own table,
 and create the row in `onStart`.
 
+## Very large files
+
+Each 8 MB part adds an entry to `parts`, and the database writes the whole list again. That is nothing for most files, but it
+grows with the square of the size. In Postgres, one upload writes about this much to the write-ahead log for it:
+
+| File | Written |
+| --- | --- |
+| 500 MB | 0.1 MB |
+| 5 GB | 9 MB |
+| 20 GB | 135 MB |
+
+If you often take files of tens of gigabytes, keep upload progress in [Redis or Valkey](/guides/progress/#redis-or-valkey), which save
+each part by itself.
+
 ## Useful queries
 
 Uploads that have every byte but aren't finished usually mean that `onStored` keeps failing:
