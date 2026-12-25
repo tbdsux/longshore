@@ -340,6 +340,10 @@ fn parse_integer(headers: &HeaderMap, name: &str) -> Result<i64, Error> {
         .ok_or_else(|| invalid(format!("{name} is missing or invalid")))
 }
 
+fn is_empty(headers: &HeaderMap) -> bool {
+    header(headers, "content-length") == Some("0")
+}
+
 /// Checks a chunk's declared length before reading any of it.
 fn check_length(headers: &HeaderMap, offset: i64, size: i64) -> Result<(), Error> {
     if !headers.contains_key(header::CONTENT_LENGTH) {
@@ -785,7 +789,7 @@ impl Inner {
         serde_json::from_str::<Value>(&input)
             .map_err(|_| invalid("The input is not valid JSON"))?;
         let owner = entry.route.authorize(&parts, &input).await?;
-        let has_chunk = header(headers, "content-type") == Some(CHUNK_TYPE);
+        let has_chunk = header(headers, "content-type") == Some(CHUNK_TYPE) && !is_empty(headers);
         let _slot = if has_chunk {
             check_length(headers, 0, size)?;
 
@@ -865,7 +869,7 @@ impl Inner {
 
         check_length(&parts.headers, offset, row.size)?;
 
-        if offset < row.size {
+        if offset < row.size && !is_empty(&parts.headers) {
             let _slot = self.slot()?;
             offset = self.store_chunk(entry, &row.id, offset, body).await?;
         }

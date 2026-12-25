@@ -520,6 +520,10 @@ describe("locking", () => {
 
     const res = await patch(ids[4]!, 0, mp4(PART), { url });
     expect([res.status, res.code, res.headers.get("retry-after")]).toEqual([503, "busy", "5"]);
+    // Without bytes, a request needs no slot.
+    const empty = new Uint8Array();
+    expect((await patch(ids[4]!, 0, empty, { url })).status).toBe(204);
+    expect((await create({ size: PART, body: empty, url })).status).toBe(201);
 
     for (const request of open) request.destroy();
 

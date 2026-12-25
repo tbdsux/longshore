@@ -205,6 +205,10 @@ async def _unless(
         del task
 
 
+def _is_empty(request: Request) -> bool:
+    return request.headers.get("content-length") == "0"
+
+
 def _error_response(error: LongshoreError) -> Response:
     headers = {}
 
@@ -763,7 +767,7 @@ class Longshore:
         input = _parse_input(route, raw_input)
         owner = await _authorize(route, request, input)
 
-        has_body = request.headers.get("content-type") == CHUNK_TYPE
+        has_body = request.headers.get("content-type") == CHUNK_TYPE and not _is_empty(request)
 
         if has_body:
             self._check_length(request, 0, size)
@@ -846,7 +850,7 @@ class Longshore:
 
         self._check_length(request, offset, loaded.row.size)
 
-        if offset < loaded.row.size:
+        if offset < loaded.row.size and not _is_empty(request):
             with self._slot():
                 offset = await self._store_chunk(loaded, offset, request.stream())
 

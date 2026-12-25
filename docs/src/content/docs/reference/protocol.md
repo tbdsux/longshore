@@ -119,7 +119,7 @@ upload limit. It then:
 1. Generates a random UUID and the key `uploads/<route>/<id>`.
 2. Starts the multipart upload and inserts the row. If the insert fails, it aborts the multipart upload.
 3. Calls `onStart`. If that fails, it aborts the multipart upload, deletes the row and returns `callback_failed`.
-4. Stores the body like a `PATCH`, if `Content-Type` is `application/offset+octet-stream`.
+4. Stores the body like a `PATCH`, if `Content-Type` is `application/offset+octet-stream` and `Content-Length` isn't 0.
 
 The response has `Location` and `Upload-Offset`. Once the upload exists, a problem storing the first chunk is not an
 error: the response is still `201` with the offset that was saved, and the client continues from there. The exception is
@@ -150,7 +150,7 @@ Needs `Content-Type: application/offset+octet-stream` and `Upload-Offset`. In or
 1. An offset other than the stored one is `offset_mismatch`.
 2. If `Content-Length` runs past the end of the file, return `too_large`. If it is above zero, under one part and doesn't
    reach the end, return `chunk_too_small`.
-3. If every byte is already stored, return `204`.
+3. If every byte is already stored or `Content-Length` is 0, return `204`. A chunk without bytes needs no slot and no lock.
 4. Take one of the process's upload slots, or return `busy`.
 5. Take the lock, or return `locked`. Check the offset again.
 6. Cut the body into parts. For each: send it to the store, then save the new offset and part in one query. The part number

@@ -178,6 +178,9 @@ const toUpload = (row: Omit<UploadRow, "storedBytes" | "parts" | "status" | "res
   file: { name: row.fileName, type: row.contentType, size: row.size },
 });
 
+/** The body of a chunk, unless its length is zero. Some frameworks also pass an empty body on. */
+const chunkOf = (req: Request) => (req.headers.get("content-length") === "0" ? null : req.body);
+
 /** Reads the rest of a body that was answered early. Closing the connection hides the answer from a browser that is still sending. */
 async function discard(body: ReadableStream<Uint8Array>) {
   const reader = body.getReader();
@@ -511,7 +514,7 @@ export function createLongshore<R extends Routes>(config: Config<R>): Longshore<
     const input = await parseInput(route, rawInput);
     const owner = await authorize(route, req, input);
 
-    const body = req.headers.get("content-type") === CHUNK_TYPE ? req.body : null;
+    const body = req.headers.get("content-type") === CHUNK_TYPE ? chunkOf(req) : null;
 
     if (body) checkLength(req, 0, size);
 
@@ -577,7 +580,7 @@ export function createLongshore<R extends Routes>(config: Config<R>): Longshore<
     if (offset !== row.storedBytes) fail("offset_mismatch", "The chunk starts at the wrong byte");
 
     checkLength(req, offset, row.size);
-    const body = req.body;
+    const body = chunkOf(req);
     const stored =
       offset === row.size || !body ? offset : await withSlot(() => storeChunk(route, input, id, offset, body));
 
