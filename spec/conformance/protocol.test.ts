@@ -476,6 +476,40 @@ describe("locking", () => {
     expect((await patch(id, 0, file)).offset).toBe(PART);
   });
 
+  test.runIf(STORE === "gcs")("a part on its way to the store is saved before the lock is released", async () => {
+    const file = mp4(2 * PART);
+    file.write("slow", PART - 4);
+    const id = await start({ size: file.length });
+    const sending = openPatch(id, 0, file.length);
+    await sending.write(file.subarray(0, PART));
+    await until(() => row(id), (r) => r.lock_token !== null);
+    expect((await patch(id, 0, file)).code).toBe("locked");
+    const { stored_bytes } = await until(() => row(id), (r) => r.lock_token === null, 15_000);
+    expect(stored_bytes).toBe(String(PART));
+    expect([423, 0]).toContain(await sending.status);
+    sending.destroy();
+    expect((await patch(id, PART, file.subarray(PART))).offset).toBe(file.length);
+    await finish(id);
+    expect(await object(id)).toBe(sha256(file));
+  });
+
+  test.runIf(STORE === "gcs")("a store that hangs can't keep the lock", async () => {
+    const file = mp4(PART);
+    const id = await start({ size: PART });
+    const hanging = Buffer.from(file);
+    hanging.write("hang", PART - 4);
+    const sending = openPatch(id, 0, PART);
+    await sending.write(hanging);
+    await until(() => row(id), (r) => r.lock_token !== null);
+    expect((await patch(id, 0, file)).code).toBe("locked");
+    const retried = await until(() => patch(id, 0, file), (res) => res.status !== 423, 20_000);
+    expect([retried.status, retried.offset]).toEqual([204, PART]);
+    expect([423, 0]).toContain(await sending.status);
+    sending.destroy();
+    await finish(id);
+    expect(await object(id)).toBe(sha256(file));
+  });
+
   test("a full server is busy", async () => {
     const { url } = servers[0]!;
     const ids = await Promise.all([1, 2, 3, 4, 5].map(() => start({ size: PART })));

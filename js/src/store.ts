@@ -10,7 +10,10 @@ export interface Part {
 export interface Store {
   /** Starts a multipart upload and returns its ID. */
   create(key: string, contentType: string): Promise<string>;
-  /** Stores one part and returns its ETag. The same number again replaces the part. */
+  /**
+   * Stores one part and returns its ETag. The same number again replaces the part. The signal fires if this takes too long
+   * after another request asked for the upload.
+   */
   putPart(key: string, multipartId: string, number: number, body: Uint8Array, signal: AbortSignal): Promise<string>;
   /** Makes the object visible. Must succeed if the multipart upload no longer exists. */
   complete(key: string, multipartId: string, parts: Part[]): Promise<void>;

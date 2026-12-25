@@ -29,6 +29,8 @@ RENEW_SECONDS = 2
 # Every SLOW_BYTES of a chunk must arrive within SLOW_SECONDS.
 SLOW_SECONDS = 60
 SLOW_BYTES = 512 * 1024
+# How long a chunk that must stop waits for the store. Shorter than a lock's lifetime.
+LATE_SECONDS = 10
 DRAIN_SECONDS = 60
 DRAIN_BYTES = 64 * 1024 * 1024
 CHUNK_TYPE = "application/offset+octet-stream"
@@ -172,12 +174,20 @@ def _to_upload(row: Row, input: Any) -> Upload[Any]:
     return Upload(row.id, row.key, row.owner, input, File(row.file_name, row.content_type, row.size))
 
 
-async def _unless(lost: asyncio.Future[None], work: Awaitable[T], seconds: float | None = None) -> T:
-    """Runs ``work``, but stops it as soon as the lock is lost, or with a ``TimeoutError`` after that many seconds."""
+async def _unless(
+    lost: asyncio.Future[None], work: Awaitable[T], seconds: float | None = None, *, patience: float = 0
+) -> T:
+    """Runs ``work``, but stops it once the lock is lost, or with a ``TimeoutError`` after that many seconds.
+
+    With ``patience``, work that is running when the lock is lost gets that many seconds to end first.
+    """
     task = asyncio.ensure_future(work)
     await asyncio.wait((task, lost), return_when=asyncio.FIRST_COMPLETED, timeout=seconds)
 
-    if lost.done() or not task.done():
+    if patience:
+        await asyncio.wait((task,), timeout=patience)
+
+    if not task.done() or (lost.done() and not patience):
         task.cancel()
         await asyncio.wait((task,))
 
@@ -560,12 +570,17 @@ class Longshore:
         async def store_part() -> None:
             nonlocal offset, filled, awaited
 
+            if lost.done():
+                _locked()
+
             if offset == 0 and not type_allowed(buffer, row.content_type, loaded.route.types):
                 _fail("type_not_allowed", "This file type is not allowed")
 
             number = offset // PART_SIZE + 1
             del buffer[filled:]  # Only the last part of a file is shorter.
-            etag = await _unless(lost, self._store.put_part(row.key, row.multipart_id, number, buffer))
+            # A part that reached the store after the lock was released could replace what the next request sent.
+            storing = self._store.put_part(row.key, row.multipart_id, number, buffer)
+            etag = await _unless(lost, storing, patience=LATE_SECONDS)
             offset += filled
             filled = 0
 

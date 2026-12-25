@@ -25,6 +25,7 @@ To change the protocol, update `spec/` first, then the conformance suite, then e
 | Largest file | 10,000 parts, about 80 GB |
 | Lock lifetime | 15 seconds, renewed every 2 seconds |
 | Slowest body | 512 KB in 60 seconds, about 70 kbps |
+| Wait for a part that is on its way to the store | 10 seconds |
 | `Upload-Metadata` limit | 8 KB |
 | Default upload limit | 20 requests carrying file bytes per process |
 
@@ -251,6 +252,9 @@ Only one request may write to an upload at a time.
 3. Every write includes the token. If no row changes, the lock was lost and the request stops with `locked`.
 4. A request that finds the lock taken sets `release_requested` and returns `locked`. A chunk that sees this on its next
    renewal stops, unlocks and returns `locked`. Finish, cancel and cleanup ignore it, so a hook never runs twice at once.
+5. A chunk that has to stop while a part is on its way to the store first waits up to 10 seconds for the store's answer, and
+   saves the part if the token still holds the lock. Otherwise that copy could arrive after the next request sent the same
+   part, or even after the file was completed. The wait is shorter than the lock's lifetime, so it needs no renewal.
 
 Losing the client connection must not cancel a hook or leave the lock held. The work after `authorize` runs to its end.
 

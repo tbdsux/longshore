@@ -36,6 +36,8 @@ const RENEW: Duration = Duration::from_secs(2);
 // Every SLOW_BYTES of a chunk must arrive within SLOW.
 const SLOW: Duration = Duration::from_secs(60);
 const SLOW_BYTES: usize = 512 * 1024;
+// How long a chunk that must stop waits for the store. Shorter than a lock's lifetime.
+const LATE: Duration = Duration::from_secs(10);
 const DRAIN: Duration = Duration::from_secs(60);
 const DRAIN_BYTES: usize = 64 * crate::MB as usize;
 const CHUNK_TYPE: &str = "application/offset+octet-stream";
@@ -525,6 +527,7 @@ impl Inner {
         row: &Row,
         token: &str,
         body: &mut Body,
+        lost: &Notify,
     ) -> Result<i64, Error> {
         let mut offset = row.stored_bytes;
         let mut target = PART_SIZE.min(row.size - offset) as usize;
@@ -533,7 +536,10 @@ impl Inner {
         let mut deadline = Instant::now() + SLOW;
 
         loop {
-            let frame = tokio::time::timeout_at(deadline, body.frame()).await;
+            let frame = tokio::select! {
+                frame = tokio::time::timeout_at(deadline, body.frame()) => frame,
+                () = lost.notified() => return Err(Error::locked()),
+            };
             let Some(frame) = frame.map_err(|_| dropped())? else { break };
             let Ok(mut rest) = frame.map_err(|_| dropped())?.into_data() else { continue };
             awaited = awaited.saturating_sub(rest.len());
@@ -549,8 +555,8 @@ impl Inner {
                     continue;
                 }
 
-                offset =
-                    self.store_part(entry, row, token, offset, buffer.split().freeze()).await?;
+                let part = buffer.split().freeze();
+                offset = self.store_part(entry, row, token, offset, part, lost).await?;
                 target = PART_SIZE.min(row.size - offset) as usize;
                 buffer.reserve(target);
                 // Only the client's time counts, so it starts again.
@@ -565,7 +571,7 @@ impl Inner {
 
         // The last part waits until here, so that a body which runs past the end doesn't complete the file.
         if !buffer.is_empty() && offset + buffer.len() as i64 == row.size {
-            return self.store_part(entry, row, token, offset, buffer.freeze()).await;
+            return self.store_part(entry, row, token, offset, buffer.freeze(), lost).await;
         }
 
         if !buffer.is_empty() && offset == row.stored_bytes {
@@ -583,6 +589,7 @@ impl Inner {
         token: &str,
         offset: i64,
         part: Bytes,
+        lost: &Notify,
     ) -> Result<i64, Error> {
         if offset == 0 && !type_allowed(&part, &row.content_type, &entry.types) {
             return Err(type_not_allowed());
@@ -590,7 +597,19 @@ impl Inner {
 
         let number = (offset / PART_SIZE + 1) as i32;
         let end = offset + part.len() as i64;
-        let etag = self.store.put_part(&row.key, &row.multipart_id, number, part).await?;
+        let mut storing =
+            std::pin::pin!(self.store.put_part(&row.key, &row.multipart_id, number, part));
+        let etag = tokio::select! {
+            etag = &mut storing => etag?,
+            () = lost.notified() => {
+                // A part that reached the store after the lock was released could replace what the next request sent.
+                let etag = tokio::time::timeout(LATE, storing).await;
+                // The next read has to stop too.
+                lost.notify_one();
+
+                etag.map_err(|_| Error::locked())??
+            }
+        };
 
         if !self.state.save_part(&row.id, token, end, Part { number, etag }).await? {
             return Err(Error::locked());
@@ -613,10 +632,7 @@ impl Inner {
                 return Err(wrong_offset());
             }
 
-            let result = tokio::select! {
-                result = self.receive(entry, &row, &token, body) => result,
-                () = lost.notified() => Err(Error::locked()),
-            };
+            let result = self.receive(entry, &row, &token, body, &lost).await;
 
             if result.as_ref().is_err_and(|error| error.code == Code::TypeNotAllowed) {
                 self.fail_upload(entry, &row, &token, Reason::TypeNotAllowed).await?;

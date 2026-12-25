@@ -66,6 +66,11 @@ async function answer(s3: S3Client, req: http.IncomingMessage, body: Buffer): Pr
     }
 
     case "PUT": {
+      // Parts with these endings take a while, for tests of what happens meanwhile.
+      const wait = { slow: 5000, hang: 60_000 }[body.subarray(-4).toString()];
+
+      if (wait) await new Promise((done) => setTimeout(done, wait));
+
       const PartNumber = Number(url.searchParams.get("partNumber"));
       const { ETag } = await s3.send(new UploadPartCommand({ ...object, UploadId, PartNumber, Body: body }));
 

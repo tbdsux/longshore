@@ -705,19 +705,7 @@ func (h *Handler) receive(ctx context.Context, route *route, row *uploadRow, tok
 			return offset, errTypeNotAllowed
 		}
 
-		number := int32(offset/PartSize + 1)
-
-		etag, err := h.store.PutPart(ctx, row.key, row.multipartID, number, part)
-		if err != nil {
-			return offset, err
-		}
-
-		saved, err := json.Marshal([]Part{{Number: number, ETag: etag}})
-		if err != nil {
-			return offset, err
-		}
-
-		if err := h.write(ctx, "save_part", row.id, token, offset+int64(n), string(saved)); err != nil {
+		if err := h.storePart(ctx, row, token, offset, part); err != nil {
 			return offset, err
 		}
 
@@ -725,6 +713,36 @@ func (h *Handler) receive(ctx context.Context, route *route, row *uploadRow, tok
 	}
 
 	return offset, nil
+}
+
+// storePart sends a part to the store and saves it. If the chunk has to stop meanwhile, it still waits a while for the
+// store, because a part that arrived after the lock was released could replace what the next request sent.
+func (h *Handler) storePart(ctx context.Context, row *uploadRow, token string, offset int64, part []byte) error {
+	late, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	defer cancel()
+
+	stop := context.AfterFunc(ctx, func() {
+		select {
+		case <-late.Done():
+		case <-time.After(lateAfter):
+			cancel()
+		}
+	})
+	defer stop()
+
+	number := int32(offset/PartSize + 1)
+
+	etag, err := h.store.PutPart(late, row.key, row.multipartID, number, part)
+	if err != nil {
+		return err
+	}
+
+	saved, err := json.Marshal([]Part{{Number: number, ETag: etag}})
+	if err != nil {
+		return err
+	}
+
+	return h.write(late, "save_part", row.id, token, offset+int64(len(part)), string(saved))
 }
 
 func (h *Handler) failUpload(ctx context.Context, route *route, row *uploadRow, input any, token string, reason Reason) error {

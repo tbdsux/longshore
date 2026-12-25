@@ -32,6 +32,8 @@ const (
 	// Every slowBytes of a chunk must arrive within slowAfter.
 	slowAfter = 60 * time.Second
 	slowBytes = 512 * KB
+	// How long a chunk that must stop waits for the store. Shorter than a lock's lifetime.
+	lateAfter = 10 * time.Second
 )
 
 // Reason says why an upload failed.

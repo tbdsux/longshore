@@ -9,6 +9,8 @@ const RENEW_MS = 2_000;
 // Every SLOW_BYTES of a chunk must arrive within SLOW_MS.
 const SLOW_MS = 60_000;
 const SLOW_BYTES = 512 * 1024;
+// How long a chunk that must stop waits for the store. Shorter than a lock's lifetime.
+const LATE_MS = 10_000;
 const DISCARD_MS = 60_000;
 const DISCARD_BYTES = 64 * 1024 * 1024;
 const CHUNK_TYPE = "application/offset+octet-stream";
@@ -307,11 +309,20 @@ export function createLongshore<R extends Routes>(config: Config<R>): Longshore<
     const reader = body.getReader();
     // Ends a waiting read. Cancelling would too, but frameworks then close the connection before the answer is sent.
     const stop = () => reader.releaseLock();
-    lost.addEventListener("abort", stop);
+    // A part that reached the store after the lock was released could replace what the next request sent.
+    const late = new AbortController();
+    let waiting: ReturnType<typeof setTimeout> | undefined;
+    const yieldLock = () => {
+      stop();
+      waiting = setTimeout(() => late.abort(lost.reason), LATE_MS);
+    };
+
+    lost.addEventListener("abort", yieldLock);
     let slow: ReturnType<typeof setTimeout> | undefined;
     let awaited = 0;
 
     const storePart = async () => {
+      lost.throwIfAborted();
       // Only the client's time counts.
       clearTimeout(slow);
       awaited = 0;
@@ -321,7 +332,7 @@ export function createLongshore<R extends Routes>(config: Config<R>): Longshore<
       }
 
       const number = offset / PART_SIZE + 1;
-      const etag = await store.putPart(row.key, row.multipartId, number, buffer.subarray(0, filled), lost);
+      const etag = await store.putPart(row.key, row.multipartId, number, buffer.subarray(0, filled), late.signal);
       offset += filled;
       filled = 0;
 
@@ -364,7 +375,8 @@ export function createLongshore<R extends Routes>(config: Config<R>): Longshore<
       throw lost.aborted ? lost.reason : error;
     } finally {
       clearTimeout(slow);
-      lost.removeEventListener("abort", stop);
+      clearTimeout(waiting);
+      lost.removeEventListener("abort", yieldLock);
       stop();
     }
 
