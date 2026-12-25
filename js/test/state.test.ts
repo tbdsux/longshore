@@ -294,6 +294,25 @@ describe.each(process.env.STATE_TESTS ? Object.keys(backends) : ["sqlite"])("%s"
   });
 });
 
+test.skipIf(!process.env.STATE_TESTS)("mysql keeps a lock while the clock stands still, also without CLIENT_FOUND_ROWS", async () => {
+  const admin = createPool("mysql://root:longshore@127.0.0.1:53306/longshore");
+  await admin.query("drop database if exists state_test_clock");
+  await admin.query("create database state_test_clock");
+  const pool = createPool({ uri: "mysql://root:longshore@127.0.0.1:53306/state_test_clock", flags: ["-FOUND_ROWS"], connectionLimit: 1 });
+  await pool.query(schema("schema.mysql.sql"));
+  await pool.query("set timestamp = 1798200000");
+  const state = mysql(pool);
+  const [id, lock] = [crypto.randomUUID(), crypto.randomUUID()];
+  await state.insert({ id, route: "a", key: "k", owner: "o", input: {}, fileName: null, contentType: "a/b", size: MB, multipartId: "m" });
+  await state.lock(id, lock);
+
+  for (let i = 0; i < 3; i++) expect(await state.renew(id, lock)).toBe(false);
+
+  await pool.end();
+  await admin.query("drop database state_test_clock");
+  await admin.end();
+});
+
 describe.skipIf(!process.env.STATE_TESTS).each([["redis", 56379], ["valkey", 56380]])("only in %s", (_name, port) => {
   const client = new Redis({ host: "127.0.0.1", port: Number(port), db: 14, lazyConnect: true });
   const state = redis(client);

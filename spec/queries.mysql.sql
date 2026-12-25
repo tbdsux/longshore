@@ -59,8 +59,11 @@ limit 1;
 update longshore_uploads set release_requested = true
 where id = $1 and lock_token is not null;
 
+-- Always moves the time, even if the clock went back. Many drivers don't count a row that keeps its values as changed, and the
+-- server would then think that the lock was lost.
 -- name: renew
-update longshore_uploads set lock_expires_at = utc_timestamp(3) + interval 15 second
+update longshore_uploads
+set lock_expires_at = greatest(utc_timestamp(3) + interval 15 second, lock_expires_at + interval 1000 microsecond)
 where id = $1 and lock_token = $2;
 
 -- name: renew_row
