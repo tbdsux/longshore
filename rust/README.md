@@ -163,6 +163,8 @@ processes can run it at once.
 let counts = uploads.cleanup(Duration::from_secs(86_400)).await?;
 ```
 
+If your hooks keep failing for an upload, cleanup tries again for a week. The file stays in your storage after that.
+
 ## Deploy
 
 The [deploy guide](https://longshore.tbdh.dev/guides/deploy/) covers storage permissions, the

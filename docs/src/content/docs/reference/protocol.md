@@ -26,6 +26,7 @@ To change the protocol, update `spec/` first, then the conformance suite, then e
 | Lock lifetime | 15 seconds, renewed every 2 seconds |
 | Slowest body | 512 KB in 60 seconds, about 70 kbps |
 | Wait for a part that is on its way to the store | 10 seconds |
+| Cleanup gives up on failing hooks and input | After 7 days |
 | `Upload-Metadata` limit | 8 KB |
 | Default upload limit | 20 requests carrying file bytes per process |
 
@@ -285,6 +286,11 @@ that comes before each name. It keeps `password/` from being taken for `word/`.
 
 Cleanup never deletes a file whose bytes all arrived. It returns the number of uploads it finished and expired. A failure is
 logged and doesn't stop the run; the next run tries that upload again. Several processes can run it at the same time.
+
+If a hook fails or the route's schema refuses the saved input, and nothing changed for 7 days or for `olderThan`, whichever is
+longer, cleanup gives up. It ends the upload like one without a route, and then calls `onFailed` with `expired` one last time if
+the input is valid. An error there is only logged. A failure of the store or the database never makes cleanup give up, because
+both can come back. Giving up counts as expired.
 
 Longshore never deletes ended uploads, except in Redis. An app may delete `stored` and `failed` ones once clients no longer
 retry, for example after a day, which is when Redis drops them.

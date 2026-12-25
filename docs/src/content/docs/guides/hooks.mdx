@@ -35,8 +35,8 @@ do it there, once.
 | Hook | What happens |
 | --- | --- |
 | `onStart` | The upload is undone, and the client starts over |
-| `onStored` | The file is kept, the client gets `callback_failed` and tries again. [Cleanup](/guides/cleanup/) tries later if the client is gone |
-| `onFailed` | The upload stays open, and the client or cleanup tries again |
+| `onStored` | The file is kept, the client gets `callback_failed` and tries again. [Cleanup](/guides/cleanup/) tries later if the client is gone, and gives up after a week |
+| `onFailed` | The upload stays open, and the client or cleanup tries again. Cleanup gives up after a week |
 
 The error is logged on the server and never sent to the client. TypeScript logs to `console.error`, Python to the
 `longshore_py` logger, Go to `slog` and Rust to `tracing`.

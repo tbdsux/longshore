@@ -599,6 +599,35 @@ describe("cleanup", () => {
     expect(await object(wrong)).toBe(sha256(other));
   });
 
+  test("gives up after a week of failing hooks or input, and keeps the files that arrived", async () => {
+    await cleanup(0);
+    const week = 7 * 24 * 60;
+    const storing = await start({ body: small, input: { failStored: 9 } });
+    const failing = await start({ size: 20 * MB, body: mp4(20 * MB).subarray(0, PART), input: { failFailed: 9 } });
+    const refused = await start({ body: small });
+    const recent = await start({ body: small, input: { failStored: 9 } });
+    await progress.breakInput(refused);
+
+    for (const id of [storing, failing, refused, recent]) await progress.age(id, id === recent ? week - 60 : week + 1);
+
+    expect(await cleanup(60)).toEqual({ finished: 0, expired: 3 });
+
+    for (const id of [storing, failing, refused]) {
+      expect(await row(id)).toMatchObject({ status: "failed", failure_reason: "expired", lock_token: null });
+    }
+
+    expect(await events(storing)).toEqual(["start:alice", "stored:1000", "failed:expired"]);
+    // The last call comes after the upload has ended, so it may fail.
+    expect(await events(failing)).toEqual(["start:alice", "failed:expired", "failed:expired"]);
+    expect(await events(refused)).toEqual(["start:alice"]);
+    expect(await multipartExists(failing)).toBe(KEEPS_PARTS);
+
+    for (const id of [storing, refused]) expect(await object(id)).toBe(sha256(small));
+
+    expect((await row(recent)).status).toBe("uploading");
+    expect((await cancel(recent)).status).toBe(204);
+  });
+
   test("shares the work between runs at the same time", async () => {
     await cleanup(0);
     const ids = await Promise.all(Array.from({ length: 40 }, () => start({ size: PART })));

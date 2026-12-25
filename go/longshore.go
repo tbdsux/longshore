@@ -34,6 +34,8 @@ const (
 	slowBytes = 512 * KB
 	// How long a chunk that must stop waits for the store. Shorter than a lock's lifetime.
 	lateAfter = 10 * time.Second
+	// Cleanup gives up on failing hooks and input after this long.
+	giveUpAfter = 7 * 24 * time.Hour
 )
 
 // Reason says why an upload failed.
@@ -196,32 +198,37 @@ func (h *Handler) Cleanup(ctx context.Context, olderThan time.Duration) (Cleanup
 		}
 
 		after = row.id
-		complete := row.storedBytes == row.size
-		known := h.routes[row.route] != nil
+		finished := false
 
 		err = h.holdLock(ctx, row, token, false, func(ctx context.Context) error {
-			if !known {
-				return h.expireWithoutRoute(ctx, row, token, olderThan)
+			if h.routes[row.route] == nil {
+				// Cleanup takes complete uploads after a minute. That is too early here, because a server that is about to be
+				// updated doesn't know the newest routes.
+				return h.expireWithoutHook(ctx, row, token, olderThan, errUnknownRoute)
 			}
 
 			route, input, err := h.routeAndInput(row)
-			if err != nil {
-				return err
-			}
 
-			if complete {
+			switch {
+			case err != nil:
+			case row.storedBytes == row.size:
 				_, err = h.finishUpload(ctx, route, row, input, token, true)
-
-				return err
+				finished = err == nil
+			default:
+				err = h.failUpload(ctx, route, row, input, token, ReasonExpired)
 			}
 
-			return h.failUpload(ctx, route, row, input, token, ReasonExpired)
+			if err != nil {
+				return h.giveUp(ctx, row, token, olderThan, err)
+			}
+
+			return nil
 		})
 		switch {
 		// finishUpload ends an upload without a usable object, and then says so with this error.
 		case err != nil && err != errExpired:
 			slog.ErrorContext(ctx, "longshore: cleanup could not end an upload", "upload", row.id, "error", err)
-		case err == nil && complete && known:
+		case finished:
 			result.Finished++
 		default:
 			result.Expired++

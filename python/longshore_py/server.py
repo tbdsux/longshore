@@ -31,6 +31,8 @@ SLOW_SECONDS = 60
 SLOW_BYTES = 512 * 1024
 # How long a chunk that must stop waits for the store. Shorter than a lock's lifetime.
 LATE_SECONDS = 10
+# Cleanup gives up on failing hooks and input after this long.
+GIVE_UP_SECONDS = 7 * 86_400
 DRAIN_SECONDS = 60
 DRAIN_BYTES = 64 * 1024 * 1024
 CHUNK_TYPE = "application/offset+octet-stream"
@@ -382,24 +384,11 @@ class Longshore:
         if row is None:
             return None
 
-        complete = row.stored_bytes == row.size
-
         try:
             async with self._hold(row, token, yields=False):
-                route = self._routes.get(row.route)
+                finished = await self._end(row, token, seconds)
 
-                if route is None:
-                    await self._expire_without_route(row, token, seconds)
-                    complete = False
-                else:
-                    loaded = _Loaded(row, route, _to_upload(row, _parse_input(route, row.input)))
-
-                    if complete:
-                        await self._finish_upload(loaded, token, cleaning=True)
-                    else:
-                        await self._fail_upload(loaded, token, "expired")
-
-            counts["finished" if complete else "expired"] += 1
+            counts["finished" if finished else "expired"] += 1
         except Exception as error:
             # _finish_upload ends an upload without a usable object, and then says so with this error.
             if isinstance(error, LongshoreError) and error.code == "expired":
@@ -408,6 +397,43 @@ class Longshore:
                 log.exception("cleanup could not end upload %s", row.id)
 
         return row
+
+    async def _end(self, row: Row, token: str, seconds: float) -> bool:
+        """Finishes or expires an upload for cleanup. Returns whether it finished."""
+        route = self._routes.get(row.route)
+
+        if route is None:
+            # Cleanup takes complete uploads after a minute. That is too early here, because a server that is about to be
+            # updated doesn't know the newest routes.
+            if not await self._expire_without_hook(row, token, seconds):
+                _fail("unknown_route", "No upload route with that name")
+
+            return False
+
+        loaded = None
+
+        try:
+            loaded = _Loaded(row, route, _to_upload(row, _parse_input(route, row.input)))
+
+            if row.stored_bytes == row.size:
+                await self._finish_upload(loaded, token, cleaning=True)
+
+                return True
+
+            await self._fail_upload(loaded, token, "expired")
+        except LongshoreError as error:
+            # Only the hooks and the input can't recover by themselves. A store or database that fails can come back.
+            stuck = error.code in ("callback_failed", "invalid_input")
+
+            if not stuck or not await self._expire_without_hook(row, token, max(seconds, GIVE_UP_SECONDS)):
+                raise
+
+            log.exception("cleanup gave up on upload %s", row.id)
+
+            if loaded:
+                await _logged("on_failed failed", loaded.route.hooks.on_failed(loaded.upload, "expired"))
+
+        return False
 
     async def _detached(self, work: Coroutine[Any, Any, T]) -> T:
         """Lets ``work`` run to its end even if the caller is cancelled, so no hook stops halfway."""
@@ -650,23 +676,23 @@ class Longshore:
         if reason == "cancelled" and row.stored_bytes == row.size:
             await _logged("could not delete an object", self._store.delete(row.key))
 
-    async def _expire_without_route(self, row: Row, token: str, older_than: float) -> None:
-        """Ends an upload that cleanup found without a route.
+    async def _expire_without_hook(self, row: Row, token: str, older_than: float) -> bool:
+        """Ends an upload that didn't change for that many seconds, without calling a hook.
 
-        No hook can hear about it, so a file that arrived stays in the store.
+        A file that arrived stays in the store.
         """
         complete = row.stored_bytes == row.size
 
         if complete:
             await self._store.complete(row.key, row.multipart_id, json.loads(row.parts))
 
-        # Cleanup takes complete uploads after a minute. That is too early here, because a server that is about to be
-        # updated doesn't know the newest routes.
         if not await self._state.mark_expired(row.id, token, older_than):
-            _fail("unknown_route", "No upload route with that name")
+            return False
 
         if not complete:
             await _logged("could not abort a multipart upload", self._store.abort(row.key, row.multipart_id))
+
+        return True
 
     async def _finish_upload(self, loaded: _Loaded, token: str, *, cleaning: bool = False) -> str:
         """Returns the result of ``on_stored`` as JSON."""

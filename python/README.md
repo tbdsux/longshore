@@ -155,6 +155,8 @@ away, and expires those without progress for `older_than`. Several processes can
 await uploads.cleanup(older_than="24h")  # {"finished": 1, "expired": 3}
 ```
 
+If your hooks keep failing for an upload, cleanup tries again for a week. The file stays in your storage after that.
+
 ## Deploy
 
 [The deploy guide](https://longshore.tbdh.dev/guides/deploy/) covers storage permissions, the

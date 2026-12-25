@@ -38,6 +38,8 @@ const SLOW: Duration = Duration::from_secs(60);
 const SLOW_BYTES: usize = 512 * 1024;
 // How long a chunk that must stop waits for the store. Shorter than a lock's lifetime.
 const LATE: Duration = Duration::from_secs(10);
+// Cleanup gives up on failing hooks and input after this long.
+const GIVE_UP: Duration = Duration::from_secs(7 * 86_400);
 const DRAIN: Duration = Duration::from_secs(60);
 const DRAIN_BYTES: usize = 64 * crate::MB as usize;
 const CHUNK_TYPE: &str = "application/offset+octet-stream";
@@ -233,21 +235,11 @@ impl Longshore {
                 return Ok(counts);
             };
 
-            let complete = row.stored_bytes == row.size;
-            let entry = inner.routes.get(row.route.as_str());
-            let work = async {
-                match entry {
-                    None => inner.expire_without_route(&row, &token, older_than).await,
-                    Some(entry) if complete => {
-                        inner.finish_upload(entry, &row, &token, true).await.map(drop)
-                    }
-                    Some(entry) => inner.fail_upload(entry, &row, &token, Reason::Expired).await,
-                }
-            };
+            let work = inner.end(&row, &token, older_than);
 
             match inner.hold(&row.id, &token, None, work).await {
-                Ok(()) if complete && entry.is_some() => counts.finished += 1,
-                Ok(()) => counts.expired += 1,
+                Ok(true) => counts.finished += 1,
+                Ok(false) => counts.expired += 1,
                 // finish_upload ends an upload without a usable object, and then says so with this error.
                 Err(error) if error.code == Code::Expired => counts.expired += 1,
                 Err(error) => {
@@ -667,31 +659,64 @@ impl Inner {
         Ok(())
     }
 
-    /// Ends an upload that cleanup found without a route. No hook can hear about it, so a file that arrived stays in the
-    /// store.
-    async fn expire_without_route(
+    /// Finishes or expires an upload for cleanup. Returns whether it finished.
+    async fn end(&self, row: &Row, token: &str, older_than: Duration) -> Result<bool, Error> {
+        let Some(entry) = self.routes.get(row.route.as_str()) else {
+            // Cleanup takes complete uploads after a minute. That is too early here, because a server that is about to be
+            // updated doesn't know the newest routes.
+            if !self.expire_without_hook(row, token, older_than).await? {
+                return Err(unknown_route());
+            }
+
+            return Ok(false);
+        };
+
+        let complete = row.stored_bytes == row.size;
+        let result = if complete {
+            self.finish_upload(entry, row, token, true).await.map(drop)
+        } else {
+            self.fail_upload(entry, row, token, Reason::Expired).await
+        };
+        let Err(error) = result else {
+            return Ok(complete);
+        };
+
+        // Only the hooks and the input can't recover by themselves. A store or database that fails can come back.
+        let stuck = matches!(error.code, Code::CallbackFailed | Code::InvalidInput);
+
+        if !stuck || !self.expire_without_hook(row, token, older_than.max(GIVE_UP)).await? {
+            return Err(error);
+        }
+
+        tracing::error!("longshore: cleanup gave up on upload {}: {error:?}", row.id);
+        // The upload has ended, and a hook that fails logs its error.
+        let _ = entry.route.on_failed(row, Reason::Expired).await;
+
+        Ok(false)
+    }
+
+    /// Ends an upload that didn't change for that long, without calling a hook. A file that arrived stays in the store.
+    async fn expire_without_hook(
         &self,
         row: &Row,
         token: &str,
         older_than: Duration,
-    ) -> Result<(), Error> {
+    ) -> Result<bool, Error> {
         let complete = row.stored_bytes == row.size;
 
         if complete {
             self.store.complete(&row.key, &row.multipart_id, &row.parts).await?;
         }
 
-        // Cleanup takes complete uploads after a minute. That is too early here, because a server that is about to be
-        // updated doesn't know the newest routes.
         if !self.state.mark_expired(&row.id, token, older_than).await? {
-            return Err(unknown_route());
+            return Ok(false);
         }
 
         if !complete {
             let _ = self.store.abort(&row.key, &row.multipart_id).await;
         }
 
-        Ok(())
+        Ok(true)
     }
 
     /// Returns the result as JSON text.

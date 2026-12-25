@@ -32,6 +32,8 @@ interface Progress {
   expireLock(id: string): Promise<unknown>;
   /** Moves an upload to a route that no server has. */
   removeRoute(id: string): Promise<unknown>;
+  /** Changes the saved input to one that the route's schema refuses. */
+  breakInput(id: string): Promise<unknown>;
   close(): Promise<unknown>;
 }
 
@@ -50,6 +52,7 @@ function postgresProgress(): Progress {
     stealLock: (id) => update(id, "lock_token = gen_random_uuid(), lock_expires_at = now() + interval '1 hour'"),
     expireLock: (id) => update(id, "lock_expires_at = now() - interval '1 second'"),
     removeRoute: (id) => update(id, "route = 'removed'"),
+    breakInput: (id) => update(id, "input = '{}'"),
     close: async () => {},
   };
 }
@@ -70,6 +73,7 @@ function mysqlProgress(): Progress {
     stealLock: (id) => update(id, "lock_token = uuid(), lock_expires_at = utc_timestamp(3) + interval 1 hour"),
     expireLock: (id) => update(id, "lock_expires_at = utc_timestamp(3) - interval 1 second"),
     removeRoute: (id) => update(id, "route = 'removed'"),
+    breakInput: (id) => update(id, "input = '{}'"),
     close: () => pool.end(),
   };
 }
@@ -89,6 +93,7 @@ function sqliteProgress(): Progress {
     stealLock: (id) => update(id, `lock_token = '${crypto.randomUUID()}', lock_expires_at = datetime('now', '+1 hour')`),
     expireLock: (id) => update(id, "lock_expires_at = datetime('now', '-1 second')"),
     removeRoute: (id) => update(id, "route = 'removed'"),
+    breakInput: (id) => update(id, "input = '{}'"),
     close: async () => sqlite.close(),
   };
 }
@@ -109,6 +114,7 @@ function mongodbProgress(): Progress {
     stealLock: (id) => update(id, { lock_token: crypto.randomUUID(), lock_expires_at: new Date(Date.now() + 3_600_000) }),
     expireLock: (id) => update(id, { lock_expires_at: new Date(Date.now() - 1000) }),
     removeRoute: (id) => update(id, { route: "removed" }),
+    breakInput: (id) => update(id, { input: "{}" }),
     close: () => client.close(),
   };
 }
@@ -130,6 +136,7 @@ function redisProgress(): Progress {
     stealLock: (id) => client.hset(keyOf(id), "lock_token", crypto.randomUUID(), "lock_expires_at", Date.now() + 3_600_000),
     expireLock: (id) => client.hset(keyOf(id), "lock_expires_at", Date.now() - 1000),
     removeRoute: (id) => client.hset(keyOf(id), "route", "removed"),
+    breakInput: (id) => client.hset(keyOf(id), "input", "{}"),
     close: () => client.quit(),
   };
 }

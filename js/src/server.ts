@@ -11,6 +11,8 @@ const SLOW_MS = 60_000;
 const SLOW_BYTES = 512 * 1024;
 // How long a chunk that must stop waits for the store. Shorter than a lock's lifetime.
 const LATE_MS = 10_000;
+// Cleanup gives up on failing hooks and input after this long.
+const GIVE_UP_SECONDS = 7 * 86_400;
 const DISCARD_MS = 60_000;
 const DISCARD_BYTES = 64 * 1024 * 1024;
 const CHUNK_TYPE = "application/offset+octet-stream";
@@ -411,17 +413,34 @@ export function createLongshore<R extends Routes>(config: Config<R>): Longshore<
     if (reason === "cancelled" && row.storedBytes === row.size) await store.delete(row.key).catch(log("could not delete an object"));
   }
 
-  /** Ends an upload that cleanup found without a route. No hook can hear about it, so a file that arrived stays in the store. */
-  async function expireWithoutRoute(row: UploadRow, token: string, olderThanSeconds: number) {
+  /** Ends an upload that didn't change for that long, without calling a hook. A file that arrived stays in the store. */
+  async function expireWithoutHook(row: UploadRow, token: string, olderThanSeconds: number): Promise<boolean> {
     const complete = row.storedBytes === row.size;
 
     if (complete) await store.complete(row.key, row.multipartId, row.parts);
 
-    // Cleanup takes complete uploads after a minute. That is too early here, because a server that is about to be updated
-    // doesn't know the newest routes.
-    if (!(await state.markExpired(row.id, token, olderThanSeconds))) fail("unknown_route", "No upload route with that name");
+    if (!(await state.markExpired(row.id, token, olderThanSeconds))) return false;
 
     if (!complete) await store.abort(row.key, row.multipartId).catch(log("could not abort a multipart upload"));
+
+    return true;
+  }
+
+  /** Ends an upload that cleanup couldn't end for a week because of its hooks or input. Otherwise throws the error again. */
+  async function giveUp(route: Resolved, row: UploadRow, token: string, olderThanSeconds: number, error: unknown) {
+    // A store or database that fails can come back.
+    const stuck = error instanceof LongshoreError && (error.code === "callback_failed" || error.code === "invalid_input");
+
+    if (!stuck || !(await expireWithoutHook(row, token, Math.max(olderThanSeconds, GIVE_UP_SECONDS)))) throw error;
+
+    log(`cleanup gave up on upload ${row.id}`)(error);
+
+    try {
+      const input = await parseInput(route, row.input);
+      await callHook("onFailed", () => route.onFailed?.({ ...toUpload(row, input), reason: "expired" }));
+    } catch {
+      // The upload has ended, and the error is in the log.
+    }
   }
 
   async function finishUpload(route: Resolved, row: UploadRow, input: unknown, token: string, cleaning = false): Promise<unknown> {
@@ -691,14 +710,24 @@ export function createLongshore<R extends Routes>(config: Config<R>): Longshore<
           await holdLock(row, token, false, async () => {
             const route = routes.get(row.route);
 
-            if (!route) return expireWithoutRoute(row, token, seconds);
+            if (!route) {
+              // Cleanup takes complete uploads after a minute. That is too early here, because a server that is about to be
+              // updated doesn't know the newest routes.
+              if (!(await expireWithoutHook(row, token, seconds))) fail("unknown_route", "No upload route with that name");
 
-            const input = await parseInput(route, row.input);
+              return;
+            }
 
-            if (row.storedBytes < row.size) return failUpload(route, row, input, token, "expired");
+            try {
+              const input = await parseInput(route, row.input);
 
-            await finishUpload(route, row, input, token, true);
-            outcome = "finished";
+              if (row.storedBytes < row.size) return await failUpload(route, row, input, token, "expired");
+
+              await finishUpload(route, row, input, token, true);
+              outcome = "finished";
+            } catch (error) {
+              await giveUp(route, row, token, seconds, error);
+            }
           });
         } catch (error) {
           // finishUpload ends an upload without a usable object, and then says so with this error.

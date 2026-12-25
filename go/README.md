@@ -120,7 +120,7 @@ from `json` tags. Nil slices and maps are `null` in JSON, so their types include
 
 - `OnStored` and `OnFailed` can run more than once, for example when the process dies before the result is saved. Make
   them give the same outcome each time: update by ID, and use the upload ID as the job ID.
-- If `OnStored` returns an error, the file is kept. The client retries, and cleanup tries again later.
+- If `OnStored` returns an error, the file is kept. The client retries, and cleanup tries again for a week.
 - The hooks' `ctx` isn't cancelled when the browser disconnects. It is cancelled if the upload's lock is lost.
 - Errors from hooks go to `slog`, not to the client.
 

@@ -38,7 +38,7 @@ If the response body has the code `too_large`, it came from Longshore and the fi
 ## The upload stays at "finishing"
 
 `onStored` is failing or slow. The client tries again for about a minute and then reports `callback_failed`. Check the
-log, fix the hook, and the next [cleanup](/guides/cleanup/) finishes the upload.
+log, fix the hook within a week, and the next [cleanup](/guides/cleanup/) finishes the upload.
 
 ## Finish returns `storage_failed`
 

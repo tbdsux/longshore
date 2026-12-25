@@ -180,6 +180,8 @@ nobody touched for the time you give:
 await uploads.cleanup({ olderThan: "24h" });
 ```
 
+If your hooks keep failing for an upload, cleanup tries again for a week. The file stays in your storage after that.
+
 ## Testing your app
 
 `longshore/testing` keeps everything in memory:

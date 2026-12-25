@@ -71,6 +71,11 @@ It is safe to run in every process at the same time, because each upload is lock
 If one upload fails to finish, the error is logged, the file is kept, and the next run tries again. Cleanup never deletes a
 file whose bytes all arrived.
 
+Cleanup gives up when your hooks still fail, or your route no longer accepts the saved input, a week after the upload last
+changed. An `olderThan` of more than a week makes that longer. The upload then gets the status `failed` with the reason `expired`,
+and `onFailed` runs one last time, unless the input is the problem. A file that arrived in full stays in your storage under its
+`object_key`. So if `onStored` is broken, you have a week to fix it before uploads are lost to your app.
+
 If something else changed or removed the file before `onStored` succeeded, trying again can't help. Cleanup then logs the
 problem and calls `onFailed` with `expired`.
 

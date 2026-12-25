@@ -769,9 +769,9 @@ func (h *Handler) failUpload(ctx context.Context, route *route, row *uploadRow, 
 	return nil
 }
 
-// expireWithoutRoute ends an upload that cleanup found without a route. No hook can hear about it, so a file that arrived
-// stays in the store.
-func (h *Handler) expireWithoutRoute(ctx context.Context, row *uploadRow, token string, olderThan time.Duration) error {
+// expireWithoutHook ends an upload that didn't change for olderThan, without calling a hook. Otherwise it returns tooEarly.
+// A file that arrived stays in the store.
+func (h *Handler) expireWithoutHook(ctx context.Context, row *uploadRow, token string, olderThan time.Duration, tooEarly error) error {
 	complete := row.storedBytes == row.size
 	if complete {
 		if err := h.completeObject(ctx, row); err != nil {
@@ -779,11 +779,9 @@ func (h *Handler) expireWithoutRoute(ctx context.Context, row *uploadRow, token 
 		}
 	}
 
-	// Cleanup takes complete uploads after a minute. That is too early here, because a server that is about to be updated
-	// doesn't know the newest routes.
 	if err := h.write(ctx, "mark_expired", row.id, token, olderThan.Seconds()); err != nil {
 		if err == errLocked {
-			return errUnknownRoute
+			return tooEarly
 		}
 
 		return err
@@ -794,6 +792,31 @@ func (h *Handler) expireWithoutRoute(ctx context.Context, row *uploadRow, token 
 		ctx = context.WithoutCancel(ctx)
 		if err := h.store.Abort(ctx, row.key, row.multipartID); err != nil {
 			slog.ErrorContext(ctx, "longshore: could not abort a multipart upload", "error", err)
+		}
+	}
+
+	return nil
+}
+
+// giveUp ends an upload that Cleanup couldn't end for a week because of its hooks or input. Otherwise it returns cause.
+func (h *Handler) giveUp(ctx context.Context, row *uploadRow, token string, olderThan time.Duration, cause error) error {
+	failure, ok := errors.AsType[*apiError](cause)
+	// A store or database that fails can come back.
+	if !ok || (failure.code != "callback_failed" && failure.code != "invalid_input") {
+		return cause
+	}
+
+	if err := h.expireWithoutHook(ctx, row, token, max(olderThan, giveUpAfter), cause); err != nil {
+		return err
+	}
+
+	slog.ErrorContext(ctx, "longshore: cleanup gave up on an upload", "upload", row.id, "error", cause)
+
+	// The row no longer has a lock, which cancels ctx on the next renewal.
+	ctx = context.WithoutCancel(ctx)
+	if route, input, err := h.routeAndInput(row); err == nil {
+		if err := route.onFailed(ctx, row, input, ReasonExpired); err != nil {
+			_ = callbackFailed(ctx, "OnFailed", err) // The upload has ended, so this only logs the error.
 		}
 	}
 

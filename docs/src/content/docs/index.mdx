@@ -98,7 +98,7 @@ const { fileId } = await upload(file, { projectId });
 | --- | --- |
 | The connection drops, or a deploy replaces the server | Asks how many bytes were stored and continues from there, on any server |
 | The user refreshes the page | Continues when they pick the same file again |
-| Your `onStored` code fails | Keeps the file and tries again until it gets a result |
+| Your `onStored` code fails | Keeps the file and tries again for a week |
 | The tab closes after the last byte | Finishes the upload on the next [cleanup](/guides/cleanup/) |
 | The upload is abandoned | Deletes its parts and tells your code |
 
