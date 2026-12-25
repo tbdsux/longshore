@@ -1,3 +1,6 @@
+import http, { type IncomingMessage } from "node:http";
+import https from "node:https";
+import { text } from "node:stream/consumers";
 import { PART_SIZE, type Store } from "./store.ts";
 
 export interface DropboxOptions {
@@ -17,13 +20,13 @@ class DropboxError extends Error {
   summary = "";
   correctOffset: number | undefined;
 
-  constructor(reply: Response, body: string) {
-    super(`Dropbox answered ${reply.status}: ${body}`);
-    this.status = reply.status;
-    this.retryAfter = Number(reply.headers.get("retry-after")) || 0;
+  constructor({ statusCode, headers }: IncomingMessage, body: string) {
+    super(`Dropbox answered ${statusCode}: ${body}`);
+    this.status = statusCode!;
+    this.retryAfter = Number(headers["retry-after"]) || 0;
 
     // Only this status always comes with JSON.
-    if (reply.status === 409) {
+    if (statusCode === 409) {
       const { error_summary, error } = JSON.parse(body);
       this.summary = error_summary;
       this.correctOffset = error?.correct_offset;
@@ -32,10 +35,22 @@ class DropboxError extends Error {
 }
 
 function isTemporary(error: unknown): boolean {
-  // fetch throws a TypeError when the connection fails.
-  if (!(error instanceof DropboxError)) return error instanceof TypeError;
+  if (!(error instanceof DropboxError)) {
+    const { code } = error as NodeJS.ErrnoException;
+
+    // A connection that failed has a code such as ECONNRESET.
+    return typeof code === "string" && code !== "ABORT_ERR";
+  }
 
   return error.status === 408 || error.status === 429 || error.status >= 500 || error.summary.includes("too_many_write_operations");
+}
+
+/** Sends a request. `fetch` would copy each part first, and the copies pile up until the garbage collector runs. */
+function post(url: string, headers: Record<string, string>, body: string | Uint8Array, signal: AbortSignal): Promise<IncomingMessage> {
+  return new Promise((resolve, reject) => {
+    const { request } = url.startsWith("https:") ? https : http;
+    request(url, { method: "POST", headers, signal }).on("response", resolve).on("error", reject).end(body);
+  });
 }
 
 /** Stores files in one Dropbox account. */
@@ -46,17 +61,17 @@ export function dropbox({ appKey, appSecret, refreshToken, endpoint }: DropboxOp
   let renewAt = 0;
 
   /** Sends a request, up to three times if Dropbox is briefly unavailable. Every step can safely run twice. */
-  async function send(url: string, headers: Record<string, string>, body: BodyInit, signal?: AbortSignal): Promise<string> {
+  async function send(url: string, headers: Record<string, string>, body: string | Uint8Array, signal?: AbortSignal): Promise<string> {
     for (let wait = 500; ; wait *= 2) {
       try {
         // A request that hangs would keep the upload locked.
         const timeout = AbortSignal.timeout(300_000);
-        const reply = await fetch(url, { method: "POST", headers, body, signal: signal ? AbortSignal.any([signal, timeout]) : timeout });
-        const text = await reply.text();
+        const reply = await post(url, headers, body, signal ? AbortSignal.any([signal, timeout]) : timeout);
+        const answer = await text(reply);
 
-        if (!reply.ok) throw new DropboxError(reply, text);
+        if (reply.statusCode! >= 300) throw new DropboxError(reply, answer);
 
-        return text;
+        return answer;
       } catch (error) {
         if (wait > 1000 || !isTemporary(error)) throw error;
 
@@ -69,7 +84,7 @@ export function dropbox({ appKey, appSecret, refreshToken, endpoint }: DropboxOp
 
   async function newToken(): Promise<string> {
     const form = new URLSearchParams({ grant_type: "refresh_token", refresh_token: refreshToken, client_id: appKey, client_secret: appSecret });
-    const { access_token, expires_in } = JSON.parse(await send(`${api}/oauth2/token`, {}, form));
+    const { access_token, expires_in } = JSON.parse(await send(`${api}/oauth2/token`, { "Content-Type": "application/x-www-form-urlencoded" }, String(form)));
     renewAt = Date.now() + (expires_in - 300) * 1000;
 
     return access_token;
@@ -93,7 +108,7 @@ export function dropbox({ appKey, appSecret, refreshToken, endpoint }: DropboxOp
       `${content}/2/files/upload_session/${name}`,
       // A header can only be ASCII, which keys and session IDs are.
       { Authorization: await authorization(), "Content-Type": "application/octet-stream", "Dropbox-API-Arg": JSON.stringify(arg) },
-      body as BodyInit,
+      body,
       signal,
     );
   const ignore = (...reasons: string[]) => (error: unknown) => {
