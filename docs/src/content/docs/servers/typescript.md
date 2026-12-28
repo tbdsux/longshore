@@ -7,22 +7,22 @@ description: Every option of the TypeScript server, and how to mount it in Hono,
 npm install longshore @aws-sdk/client-s3 pg
 ```
 
-It needs Node 22 or later and is ESM only. The [quickstart](/start/quickstart/) shows a complete setup.
+It needs Node 22 or later and is ESM only. The [quickstart](/start/quickstart) shows a complete setup.
 
 ## `createLongshore(config)`
 
 | Option | Type | Notes |
 | --- | --- | --- |
 | `basePath` | `string` | Where the handler is mounted, such as `/api/upload` |
-| `store` | `Store` | `s3()`, `gcs()`, `azure()`, `dropbox()` or `disk()`. See [Choose where files go](/guides/storage/) |
-| `state` | `State` | `postgres()`, `mysql()`, `sqlite()`, `mongodb()` or `redis()`. See [Store upload progress](/guides/progress/) |
+| `store` | `Store` | `s3()`, `gcs()`, `azure()`, `dropbox()` or `disk()`. See [Choose where files go](/guides/storage) |
+| `state` | `State` | `postgres()`, `mysql()`, `sqlite()`, `mongodb()` or `redis()`. See [Store upload progress](/guides/progress) |
 | `routes` | `Record<string, Route>` | Your routes, each made with `route()` |
 | `maxConcurrent` | `number` | Requests with file bytes at once in this process. Default 20 |
 
 It returns two functions:
 
 - `handler(req: Request): Promise<Response>` answers every upload request.
-- `cleanup({ olderThan }): Promise<{ finished, expired }>` runs [cleanup](/guides/cleanup/). `olderThan` is a string
+- `cleanup({ olderThan }): Promise<{ finished, expired }>` runs [cleanup](/guides/cleanup). `olderThan` is a string
   such as `"30m"`, `"24h"` or `"7d"`.
 
 ## `route(config)`
@@ -34,7 +34,7 @@ It returns two functions:
 | `authorize` | Yes | A function that returns `{ owner }`, or `"public"` |
 | `onStored` | Yes | What it returns is the client's result |
 | `input` | No | A [Standard Schema](https://standardschema.dev) validator |
-| `onStart`, `onFailed` | No | See [Write safe hooks](/guides/hooks/) |
+| `onStart`, `onFailed` | No | See [Write safe hooks](/guides/hooks) |
 
 Always wrap a route in `route()`. It is what infers the types of `input` and the result.
 
@@ -47,8 +47,8 @@ S3-compatible server.
 `mysql2/promise`, `sqlite()` a `DatabaseSync` or something like it, `mongodb()` a `Db`, and `redis()` a client from
 `ioredis`, for Redis or Valkey.
 
-For Google Cloud Storage, Azure, Dropbox, disk or your own store, see [Choose where files go](/guides/storage/). For another
-database, see [Store upload progress](/guides/progress/#use-another-database).
+For Google Cloud Storage, Azure, Dropbox, disk or your own store, see [Choose where files go](/guides/storage). For another
+database, see [Store upload progress](/guides/progress#use-another-database).
 
 ## Mount it
 
@@ -99,10 +99,9 @@ const handler = (req: Request) => uploads.handler(req);
 export { handler as GET, handler as POST, handler as PATCH, handler as HEAD, handler as DELETE, handler as OPTIONS };
 ```
 
-:::caution
-In Next.js, exclude `/api/upload` from the matcher in `proxy.ts`. The proxy cuts request bodies at 10 MB, and a chunk is
-48 MB.
-:::
+> [!WARNING]
+> In Next.js, exclude `/api/upload` from the matcher in `proxy.ts`. The proxy cuts request bodies at 10 MB, and a chunk is
+> 48 MB.
 
 ### SvelteKit
 

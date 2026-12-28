@@ -7,15 +7,15 @@ description: Every option of the Go server, and the http.Server timeouts that ma
 go get github.com/tbdsux/longshore/go
 ```
 
-It needs Go 1.26 or later. The [quickstart](/start/quickstart/) shows a complete setup.
+It needs Go 1.26 or later. The [quickstart](/start/quickstart) shows a complete setup.
 
 ## `longshore.New(config)`
 
 | Field | Notes |
 | --- | --- |
 | `BasePath` | Where the handler is mounted, such as `/api/upload` |
-| `Store` | From `s3store`, `gcsstore`, `azurestore`, `dropboxstore` or `diskstore`. See [Choose where files go](/guides/storage/) |
-| `State` | From `pgstate`, `mysqlstate`, `sqlitestate`, `mongodbstate` or `redisstate`. See [Store upload progress](/guides/progress/) |
+| `Store` | From `s3store`, `gcsstore`, `azurestore`, `dropboxstore` or `diskstore`. See [Choose where files go](/guides/storage) |
+| `State` | From `pgstate`, `mysqlstate`, `sqlitestate`, `mongodbstate` or `redisstate`. See [Store upload progress](/guides/progress) |
 | `Routes` | A `longshore.Routes` map of route names to `longshore.Route` values |
 | `MaxConcurrent` | Requests with file bytes at once in this process. Default 20 |
 
@@ -24,7 +24,7 @@ It returns a `*longshore.Handler`, or an error if a route is misconfigured.
 | Method | Notes |
 | --- | --- |
 | `ServeHTTP` | It is a standard `http.Handler` |
-| `Cleanup(ctx, olderThan)` | Runs [cleanup](/guides/cleanup/) and returns a `CleanupResult` |
+| `Cleanup(ctx, olderThan)` | Runs [cleanup](/guides/cleanup) and returns a `CleanupResult` |
 | `WriteSchema(w)` | Writes the schema for `longshore generate` |
 
 ## `longshore.Route[Input, Result]`
@@ -35,7 +35,7 @@ It returns a `*longshore.Handler`, or an error if a route is misconfigured.
 | `Types` | Yes | Allowed MIME types |
 | `Authorize` or `Public` | One of them | `Public: true` lets anyone upload |
 | `OnStored` | Yes | What it returns is the client's result |
-| `OnStart`, `OnFailed` | No | See [Write safe hooks](/guides/hooks/) |
+| `OnStart`, `OnFailed` | No | See [Write safe hooks](/guides/hooks) |
 
 - Use `struct{}` as the input type of a route without input.
 - An input type can have a `Validate() error` method. Its message goes to the client.

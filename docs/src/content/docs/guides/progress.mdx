@@ -3,8 +3,6 @@ title: Store upload progress
 description: Keep offsets and locks in Postgres, MySQL, SQLite, MongoDB, Redis or Valkey, with any server language.
 ---
 
-import { Tabs, TabItem } from "@astrojs/starlight/components";
-
 Longshore saves how far each upload has come, which parts are stored and who holds the lock. Any of your servers can then
 continue any upload. Five places for this are built in, for every server language, and only the `state` option changes.
 
@@ -18,15 +16,15 @@ continue any upload. Five places for this are built in, for every server languag
 
 Servers in different languages can share one database, whichever you choose.
 
-This page is about progress, not files. For those, see [Choose where files go](/guides/storage/). Your app's own record of a
-file, such as its owner and status, belongs in your own table either way. Create it in [`onStart`](/guides/hooks/).
+This page is about progress, not files. For those, see [Choose where files go](/guides/storage). Your app's own record of a
+file, such as its owner and status, belongs in your own table either way. Create it in [`onStart`](/guides/hooks).
 
 ## Postgres
 
-Add [the table](/reference/database/) to your migrations and pass a pool:
+Add [the table](/reference/database) to your migrations and pass a pool:
 
-<Tabs syncKey="server">
-<TabItem label="TypeScript">
+<Tabs sync="server">
+<Tab title="TypeScript">
 ```bash
 npm install pg
 ```
@@ -37,8 +35,8 @@ import pg from "pg";
 
 state: postgres(new pg.Pool({ connectionString: process.env.DATABASE_URL })),
 ```
-</TabItem>
-<TabItem label="Python">
+</Tab>
+<Tab title="Python">
 ```python
 from longshore_py.postgres import PostgresState
 
@@ -46,31 +44,31 @@ uploads = Longshore(store=store, state=PostgresState(lambda: pool))  # an asyncp
 ```
 
 Pass a function if the pool is only created when the app starts, or the pool itself.
-</TabItem>
-<TabItem label="Go">
+</Tab>
+<Tab title="Go">
 ```go
 import "github.com/tbdsux/longshore/go/pgstate"
 
 State: pgstate.New(pool), // a *pgxpool.Pool
 ```
-</TabItem>
-<TabItem label="Rust">
+</Tab>
+<Tab title="Rust">
 ```rust
 use longshore_rs::PostgresState;
 
 .state(PostgresState::new(pool)) // an sqlx::PgPool
 ```
-</TabItem>
+</Tab>
 </Tabs>
 
-[The deploy guide](/guides/deploy/#postgres) has the settings for PgBouncer.
+[The deploy guide](/guides/deploy#postgres) has the settings for PgBouncer.
 
 ## MySQL
 
-It needs MySQL 8. Add [its table](/reference/database/#mysql) to your migrations and pass a pool:
+It needs MySQL 8. Add [its table](/reference/database#mysql) to your migrations and pass a pool:
 
-<Tabs syncKey="server">
-<TabItem label="TypeScript">
+<Tabs sync="server">
+<Tab title="TypeScript">
 ```bash
 npm install mysql2
 ```
@@ -81,8 +79,8 @@ import { createPool } from "mysql2/promise";
 
 state: mysql(createPool(process.env.DATABASE_URL!)),
 ```
-</TabItem>
-<TabItem label="Python">
+</Tab>
+<Tab title="Python">
 ```bash
 pip install "longshore-py[mysql]"
 ```
@@ -94,8 +92,8 @@ uploads = Longshore(store=store, state=MysqlState(lambda: pool))  # an aiomysql.
 ```
 
 Create the pool with `aiomysql.create_pool` when the app starts. A pool from `asyncmy` works too.
-</TabItem>
-<TabItem label="Go">
+</Tab>
+<Tab title="Go">
 ```go
 import (
 	_ "github.com/go-sql-driver/mysql"
@@ -104,8 +102,8 @@ import (
 
 State: mysqlstate.New(db), // a *sql.DB from sql.Open("mysql", …)
 ```
-</TabItem>
-<TabItem label="Rust">
+</Tab>
+<Tab title="Rust">
 ```bash
 cargo add longshore-rs --features mysql
 ```
@@ -117,18 +115,18 @@ use longshore_rs::MysqlState;
 ```
 
 Without TLS, MySQL's default login also needs the `mysql-rsa` feature of `sqlx`.
-</TabItem>
+</Tab>
 </Tabs>
 
 Connect to the primary. A proxy that sends reads to a replica can return an old offset or miss a lock.
 
 ## SQLite
 
-It needs SQLite 3.35 or later. Add [its table](/reference/database/#sqlite) to your
+It needs SQLite 3.35 or later. Add [its table](/reference/database#sqlite) to your
 migrations and open the file:
 
-<Tabs syncKey="server">
-<TabItem label="TypeScript">
+<Tabs sync="server">
+<Tab title="TypeScript">
 ```ts
 import { DatabaseSync } from "node:sqlite";
 import { sqlite } from "longshore/sqlite";
@@ -137,8 +135,8 @@ state: sqlite(new DatabaseSync("app.db", { timeout: 5000 })),
 ```
 
 `node:sqlite` comes with Node 22.13 or later. [Other drivers](#another-sqlite) work too.
-</TabItem>
-<TabItem label="Python">
+</Tab>
+<Tab title="Python">
 ```python
 from longshore_py.sqlite import SqliteState
 
@@ -147,8 +145,8 @@ uploads = Longshore(store=store, state=SqliteState("app.db"))
 
 It uses Python's own `sqlite3`, so there is nothing to install. That can come from an old operating system, so check
 `sqlite3.sqlite_version`.
-</TabItem>
-<TabItem label="Go">
+</Tab>
+<Tab title="Go">
 ```go
 import (
 	"github.com/tbdsux/longshore/go/sqlitestate"
@@ -161,8 +159,8 @@ State: sqlitestate.New(db),
 ```
 
 Any other `database/sql` driver for SQLite works too.
-</TabItem>
-<TabItem label="Rust">
+</Tab>
+<Tab title="Rust">
 ```bash
 cargo add longshore-rs --features sqlite
 ```
@@ -172,7 +170,7 @@ use longshore_rs::SqliteState;
 
 .state(SqliteState::new(pool)) // an sqlx::SqlitePool
 ```
-</TabItem>
+</Tab>
 </Tabs>
 
 - Every server process must run on one machine and open the same file on a local disk. SQLite's locks don't work reliably on
@@ -185,8 +183,8 @@ use longshore_rs::SqliteState;
 
 It needs MongoDB 7 or later. Pass a database:
 
-<Tabs syncKey="server">
-<TabItem label="TypeScript">
+<Tabs sync="server">
+<Tab title="TypeScript">
 ```bash
 npm install mongodb
 ```
@@ -197,8 +195,8 @@ import { MongoClient } from "mongodb";
 
 state: mongodb(new MongoClient(process.env.MONGODB_URL!).db()),
 ```
-</TabItem>
-<TabItem label="Python">
+</Tab>
+<Tab title="Python">
 ```bash
 pip install "longshore-py[mongodb]"
 ```
@@ -210,15 +208,15 @@ from pymongo import AsyncMongoClient
 client = AsyncMongoClient(os.environ["MONGODB_URL"])
 uploads = Longshore(store=store, state=MongodbState(client["app"]))
 ```
-</TabItem>
-<TabItem label="Go">
+</Tab>
+<Tab title="Go">
 ```go
 import "github.com/tbdsux/longshore/go/mongodbstate"
 
 State: mongodbstate.New(client.Database("app")), // a *mongo.Client from mongo-driver/v2
 ```
-</TabItem>
-<TabItem label="Rust">
+</Tab>
+<Tab title="Rust">
 ```bash
 cargo add longshore-rs --features mongodb
 ```
@@ -228,7 +226,7 @@ use longshore_rs::MongodbState;
 
 .state(MongodbState::new(client.database("app"))) // a mongodb::Client
 ```
-</TabItem>
+</Tab>
 </Tabs>
 
 There is no table to create. Add one index to the `longshore_uploads` collection, which keeps cleanup fast once most uploads
@@ -244,8 +242,8 @@ Ended uploads stay until you delete them. Only delete ones whose `status` is `st
 
 There is no table to create. It needs Redis 6.2 or later, or any Valkey. Pass a client:
 
-<Tabs syncKey="server">
-<TabItem label="TypeScript">
+<Tabs sync="server">
+<Tab title="TypeScript">
 ```bash
 npm install ioredis
 ```
@@ -264,8 +262,8 @@ state: redis({
   eval: (script, count, ...rest) => client.eval(script, { keys: rest.slice(0, count), arguments: rest.slice(count) }),
 }),
 ```
-</TabItem>
-<TabItem label="Python">
+</Tab>
+<Tab title="Python">
 ```bash
 pip install "longshore-py[redis]"
 ```
@@ -278,8 +276,8 @@ uploads = Longshore(store=store, state=RedisState(Redis.from_url(os.environ["RED
 ```
 
 A client from the `valkey` package works too.
-</TabItem>
-<TabItem label="Go">
+</Tab>
+<Tab title="Go">
 ```go
 import (
 	"github.com/redis/go-redis/v9"
@@ -288,8 +286,8 @@ import (
 
 State: redisstate.New(redis.NewClient(options)),
 ```
-</TabItem>
-<TabItem label="Rust">
+</Tab>
+<Tab title="Rust">
 ```bash
 cargo add longshore-rs --features redis
 ```
@@ -305,7 +303,7 @@ let client = redis::Client::open(redis_url)?;
 
 .state(RedisState::new(client.get_connection_manager().await?))
 ```
-</TabItem>
+</Tab>
 </Tabs>
 
 **Set it up to keep its data.** A cache that drops keys would lose uploads that are still running:
@@ -317,7 +315,7 @@ maxmemory-policy noeviction
 
 With these settings a crash can lose about a second of progress. That is safe, because the client asks for the offset and
 sends the missing part again. If Redis loses everything, running uploads start over, `onFailed` isn't called for them, and
-their parts stay in your storage until the [lifecycle rule](/guides/deploy/#lifecycle-rule) removes them.
+their parts stay in your storage until the [lifecycle rule](/guides/deploy#lifecycle-rule) removes them.
 
 - Finished and failed uploads disappear by themselves after a day.
 - All keys start with `{longshore}:`. In Redis Cluster that puts them on one node.

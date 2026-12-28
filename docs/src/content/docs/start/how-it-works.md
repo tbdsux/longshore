@@ -33,10 +33,9 @@ and your code never runs again.
 Longshore's client calls finish after the last chunk and repeats it until it has a result. The result is saved with the
 upload, so a repeat after a lost response returns the same answer without running `onStored` again.
 
-:::note
-`onStored` runs again only if it failed, or if the server died before the result was saved. That is why it must be
-[safe to repeat](/guides/hooks/).
-:::
+> [!NOTE]
+> `onStored` runs again only if it failed, or if the server died before the result was saved. That is why it must be
+> [safe to repeat](/guides/hooks).
 
 ## One writer at a time
 
@@ -53,5 +52,5 @@ No database connection stays open during a chunk, so this also works behind PgBo
 - The browser never talks to the storage. There are no presigned URLs, bucket CORS rules or storage events to set up.
 
 Files can be up to 80 GB, which is 10,000 parts of 8 MB. This works the same in S3, Google Cloud Storage, Azure Blob
-Storage, Dropbox and on disk. See [Choose where files go](/guides/storage/) and, for the offsets and locks, [Store
-upload progress](/guides/progress/).
+Storage, Dropbox and on disk. See [Choose where files go](/guides/storage) and, for the offsets and locks, [Store
+upload progress](/guides/progress).

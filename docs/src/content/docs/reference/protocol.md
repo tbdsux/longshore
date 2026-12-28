@@ -1,7 +1,6 @@
 ---
 title: Protocol
 description: Every request, error code and retry rule that Longshore servers and clients follow.
-editUrl: https://github.com/tbdsux/longshore/edit/main/spec/protocol.md
 ---
 
 Every Longshore server implements this document. It is [tus 1.0](https://tus.io/protocols/resumable-upload) plus one

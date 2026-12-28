@@ -3,8 +3,6 @@ title: Schedule cleanup
 description: Finish uploads whose browser went away, and expire the ones nobody continues.
 ---
 
-import { Tabs, TabItem } from "@astrojs/starlight/components";
-
 Browsers disappear. Cleanup deals with what they leave behind:
 
 - **Every byte arrived**, but the tab closed before finish. Cleanup runs finish, and with it your `onStored`, once the
@@ -14,15 +12,15 @@ Browsers disappear. Cleanup deals with what they leave behind:
 
 Run it every few minutes:
 
-<Tabs syncKey="server">
-<TabItem label="TypeScript">
+<Tabs sync="server">
+<Tab title="TypeScript">
 ```ts
 setInterval(() => uploads.cleanup({ olderThan: "24h" }).catch(console.error), 5 * 60_000);
 ```
 
 The age is a number with `m`, `h` or `d`. The result is `{ finished, expired }`.
-</TabItem>
-<TabItem label="Python">
+</Tab>
+<Tab title="Python">
 ```python
 async def clean_up() -> None:
     while True:
@@ -35,8 +33,8 @@ async def clean_up() -> None:
 ```
 
 The age is a number with `m`, `h` or `d`. The result is `{"finished": 1, "expired": 3}`.
-</TabItem>
-<TabItem label="Go">
+</Tab>
+<Tab title="Go">
 ```go
 go func() {
 	for range time.Tick(5 * time.Minute) {
@@ -46,8 +44,8 @@ go func() {
 	}
 }()
 ```
-</TabItem>
-<TabItem label="Rust">
+</Tab>
+<Tab title="Rust">
 ```rust
 tokio::spawn(async move {
     let mut every = tokio::time::interval(Duration::from_secs(300));
@@ -63,7 +61,7 @@ tokio::spawn(async move {
 ```
 
 `Longshore` is cheap to clone, so give the task its own copy.
-</TabItem>
+</Tab>
 </Tabs>
 
 It is safe to run in every process at the same time, because each upload is locked first. A cron job works just as well.
@@ -94,5 +92,5 @@ Until then, cleanup logs "No upload route with that name" for them. To finish th
 
 ## Old rows
 
-Cleanup doesn't delete rows from `longshore_uploads`. [Delete old ones](/reference/database/#old-rows) if the table grows
+Cleanup doesn't delete rows from `longshore_uploads`. [Delete old ones](/reference/database#old-rows) if the table grows
 too large. In Redis and Valkey, finished and failed uploads disappear by themselves after a day.

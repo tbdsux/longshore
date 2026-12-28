@@ -8,21 +8,21 @@ pip install longshore-py
 ```
 
 It needs Python 3.11 or later and imports as `longshore_py`. It is async and ASGI only, which covers FastAPI, Starlette
-and Django under ASGI. WSGI apps such as Flask don't work. The [quickstart](/start/quickstart/) shows a complete setup.
+and Django under ASGI. WSGI apps such as Flask don't work. The [quickstart](/start/quickstart) shows a complete setup.
 
 ## `Longshore(...)`
 
 | Argument | Notes |
 | --- | --- |
-| `store` | `S3Store`, `GcsStore`, `AzureStore`, `DropboxStore` or `DiskStore`. See [Choose where files go](/guides/storage/) |
-| `state` | `PostgresState`, `MysqlState`, `SqliteState`, `MongodbState` or `RedisState`. See [Store upload progress](/guides/progress/) |
+| `store` | `S3Store`, `GcsStore`, `AzureStore`, `DropboxStore` or `DiskStore`. See [Choose where files go](/guides/storage) |
+| `state` | `PostgresState`, `MysqlState`, `SqliteState`, `MongodbState` or `RedisState`. See [Store upload progress](/guides/progress) |
 | `max_concurrent` | Requests with file bytes at once in this process. Default 20 |
 
 | Method | Notes |
 | --- | --- |
 | `route(name, *, max_size, types)` | Decorator that registers a `Route` class |
 | `asgi(base_path="")` | The ASGI app |
-| `await cleanup(older_than="24h")` | Runs [cleanup](/guides/cleanup/) and returns the counts |
+| `await cleanup(older_than="24h")` | Runs [cleanup](/guides/cleanup) and returns the counts |
 | `schema()` | The schema for `longshore generate`, as a dictionary |
 
 ## Routes
@@ -63,7 +63,6 @@ Middleware that measures time counts that too.
 
 In an ASGI app without mounting, send every path under `/api/upload` to `uploads.asgi("/api/upload")`.
 
-:::caution
-Don't block the event loop in a hook. Longshore renews its lock from the same loop, and a lock that isn't renewed for 15
-seconds is lost.
-:::
+> [!WARNING]
+> Don't block the event loop in a hook. Longshore renews its lock from the same loop, and a lock that isn't renewed for 15
+> seconds is lost.

@@ -3,32 +3,30 @@ title: Database table
 description: The one table that Longshore uses in Postgres, MySQL or SQLite, what its columns mean, and how to prune it.
 ---
 
-import { Code } from "@astrojs/starlight/components";
-import mysql from "../../../../../spec/schema.mysql.sql?raw";
-import schema from "../../../../../spec/schema.sql?raw";
-import sqlite from "../../../../../spec/schema.sqlite.sql?raw";
-
 Longshore never creates or changes tables itself. Add this to your migrations.
 
 ## Postgres
 
-<Code code={schema.trim()} lang="sql" title="schema.sql" />
+```sql file="../spec/schema.sql" title="schema.sql"
+```
 
 ## MySQL
 
-<Code code={mysql.trim()} lang="sql" title="schema.mysql.sql" />
+```sql file="../spec/schema.mysql.sql" title="schema.mysql.sql"
+```
 
 It has the same columns. Times are in UTC, so compare them with `utc_timestamp()` and not with `now()`.
 
 ## SQLite
 
-<Code code={sqlite.trim()} lang="sql" title="schema.sqlite.sql" />
+```sql file="../spec/schema.sqlite.sql" title="schema.sqlite.sql"
+```
 
 It also has the same columns, with times in UTC and JSON as text.
 
 ## MongoDB, Redis and Valkey
 
-They need no table. [MongoDB](/guides/progress/#mongodb) needs one index, and its documents have the same fields, with the
+They need no table. [MongoDB](/guides/progress#mongodb) needs one index, and its documents have the same fields, with the
 ID in `_id`.
 
 ## Sharing it
@@ -62,7 +60,7 @@ grows with the square of the size. In Postgres, one upload writes about this muc
 | 5 GB | 9 MB |
 | 20 GB | 135 MB |
 
-If you often take files of tens of gigabytes, keep upload progress in [Redis or Valkey](/guides/progress/#redis-or-valkey), which save
+If you often take files of tens of gigabytes, keep upload progress in [Redis or Valkey](/guides/progress#redis-or-valkey), which save
 each part by itself.
 
 ## Useful queries
@@ -85,4 +83,4 @@ where status in ('stored', 'failed') and updated_at < now() - interval '7 days';
 ```
 
 Never delete a row that is still `uploading`. Its parts would stay in your storage until the
-[lifecycle rule](/guides/deploy/#lifecycle-rule) removes them.
+[lifecycle rule](/guides/deploy#lifecycle-rule) removes them.

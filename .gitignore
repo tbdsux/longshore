@@ -13,4 +13,3 @@ test-results/
 playwright-report/
 *.tsbuildinfo
 .DS_Store
-.astro/

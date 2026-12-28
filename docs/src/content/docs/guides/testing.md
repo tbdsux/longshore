@@ -53,11 +53,11 @@ result.
 
 ## Python, Go and Rust
 
-Neither files nor progress need a server in tests. Use the [disk store](/guides/storage/#disk) with a temporary directory and
-[SQLite](/guides/progress/#sqlite) with a temporary file, and send the same requests as above. You can also call a hook
+Neither files nor progress need a server in tests. Use the [disk store](/guides/storage#disk) with a temporary directory and
+[SQLite](/guides/progress#sqlite) with a temporary file, and send the same requests as above. You can also call a hook
 directly with an upload that you build yourself.
 
-Create the table in that file first, with [`schema.sqlite.sql`](/reference/database/#sqlite). In Python:
+Create the table in that file first, with [`schema.sqlite.sql`](/reference/database#sqlite). In Python:
 
 ```python title="conftest.py"
 import sqlite3

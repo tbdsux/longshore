@@ -3,45 +3,43 @@ title: Quickstart
 description: Add a resumable video upload to an app, from the database table to the component in your frontend.
 ---
 
-import { Steps, Tabs, TabItem } from "@astrojs/starlight/components";
-
 This guide adds one upload route to an existing app. You need Postgres, an S3 bucket and a React, Vue, Svelte
 or Solid frontend. Pick your server's language and your framework once, and every example on this site follows them.
 
-Files can also go to [Google Cloud Storage, Azure Blob Storage, Dropbox or disk](/guides/storage/). Only the `store` line below
+Files can also go to [Google Cloud Storage, Azure Blob Storage, Dropbox or disk](/guides/storage). Only the `store` line below
 changes, and the disk store needs no account to try this out.
 
 ## 1. Install
 
-<Tabs syncKey="server">
-<TabItem label="TypeScript">
+<Tabs sync="server">
+<Tab title="TypeScript">
 ```bash
 npm install longshore @aws-sdk/client-s3 pg zod
 ```
 
 Needs Node 22 or later.
-</TabItem>
-<TabItem label="Python">
+</Tab>
+<Tab title="Python">
 ```bash
 pip install longshore-py
 ```
 
 Needs Python 3.11 or later and an ASGI app, such as FastAPI. Plain `longshore` on PyPI is a different project.
-</TabItem>
-<TabItem label="Go">
+</Tab>
+<Tab title="Go">
 ```bash
 go get github.com/tbdsux/longshore/go
 ```
 
 Needs Go 1.26 or later.
-</TabItem>
-<TabItem label="Rust">
+</Tab>
+<Tab title="Rust">
 ```bash
 cargo add longshore-rs
 ```
 
 Needs Rust 1.94 or later. Plain `longshore` on crates.io is a different project.
-</TabItem>
+</Tab>
 </Tabs>
 
 The browser client comes from npm for every server. If your frontend is a separate project, run
@@ -49,10 +47,10 @@ The browser client comes from npm for every server. If your frontend is a separa
 
 ## 2. Create the table
 
-Add [this table](/reference/database/) to your migrations. Longshore keeps upload state and locks in it, so any number
+Add [this table](/reference/database) to your migrations. Longshore keeps upload state and locks in it, so any number
 of servers can work on one upload.
 
-It can also be in [MySQL, SQLite, MongoDB, Redis or Valkey](/guides/progress/). Only the `state` line below changes, and
+It can also be in [MySQL, SQLite, MongoDB, Redis or Valkey](/guides/progress). Only the `state` line below changes, and
 SQLite needs no database server to try this out.
 
 ## 3. Define a route
@@ -60,8 +58,8 @@ SQLite needs no database server to try this out.
 A route says who may upload what, and what happens afterwards. These hooks track each file in your own table and queue a
 job when it is ready.
 
-<Tabs syncKey="server">
-<TabItem label="TypeScript">
+<Tabs sync="server">
+<Tab title="TypeScript">
 ```ts title="lib/uploads.ts"
 import { createLongshore, Reject, route } from "longshore";
 import { postgres } from "longshore/postgres";
@@ -105,8 +103,8 @@ export const uploads = createLongshore({
 
 export type Uploads = typeof uploads;
 ```
-</TabItem>
-<TabItem label="Python">
+</Tab>
+<Tab title="Python">
 ```python title="uploads.py"
 import asyncpg
 from longshore_py import Longshore, Reject, Route, Upload
@@ -154,8 +152,8 @@ class VideoRoute(Route[VideoInput, VideoResult]):
     async def on_failed(self, upload: Upload[VideoInput], reason: str) -> None:
         await files.mark_failed(upload.id, reason)
 ```
-</TabItem>
-<TabItem label="Go">
+</Tab>
+<Tab title="Go">
 ```go title="uploads.go"
 import (
 	longshore "github.com/tbdsux/longshore/go"
@@ -215,8 +213,8 @@ if err != nil {
 	log.Fatal(err)
 }
 ```
-</TabItem>
-<TabItem label="Rust">
+</Tab>
+<Tab title="Rust">
 ```rust title="uploads.rs"
 use axum::http::request::Parts;
 use longshore_rs::{HookError, MB, Reason, Reject, Route, Upload};
@@ -276,18 +274,17 @@ impl Route for Video {
     }
 }
 ```
-</TabItem>
+</Tab>
 </Tabs>
 
-:::caution
-`onStored` and `onFailed` can run more than once. Here that is harmless, because the file is updated by ID and the queue
-ignores a job ID it already has. Read [Write safe hooks](/guides/hooks/) before you add your own steps.
-:::
+> [!WARNING]
+> `onStored` and `onFailed` can run more than once. Here that is harmless, because the file is updated by ID and the queue
+> ignores a job ID it already has. Read [Write safe hooks](/guides/hooks) before you add your own steps.
 
 ## 4. Mount it
 
-<Tabs syncKey="server">
-<TabItem label="TypeScript">
+<Tabs sync="server">
+<Tab title="TypeScript">
 ```ts
 // Hono
 app.all("/api/upload", (c) => uploads.handler(c.req.raw));
@@ -303,11 +300,11 @@ const handler = (req: Request) => uploads.handler(req);
 export { handler as GET, handler as POST, handler as PATCH, handler as HEAD, handler as DELETE, handler as OPTIONS };
 ```
 
-There is also a snippet for [Express](/servers/typescript/#express), [Fastify](/servers/typescript/#fastify),
-[SvelteKit](/servers/typescript/#sveltekit), [TanStack Start](/servers/typescript/#tanstack-start), and
-[tRPC and oRPC](/servers/typescript/#trpc-and-orpc).
-</TabItem>
-<TabItem label="Python">
+There is also a snippet for [Express](/servers/typescript#express), [Fastify](/servers/typescript#fastify),
+[SvelteKit](/servers/typescript#sveltekit), [TanStack Start](/servers/typescript#tanstack-start), and
+[tRPC and oRPC](/servers/typescript#trpc-and-orpc).
+</Tab>
+<Tab title="Python">
 ```python title="app.py"
 from contextlib import asynccontextmanager
 
@@ -330,16 +327,16 @@ app.mount("/api/upload", uploads.uploads.asgi())
 ```
 
 Both lines are needed. `mount` alone answers `/api/upload` with a redirect, which sends every create request twice.
-</TabItem>
-<TabItem label="Go">
+</Tab>
+<Tab title="Go">
 ```go
 mux.Handle("/api/upload", uploads)
 mux.Handle("/api/upload/", uploads)
 ```
 
 `uploads` is a standard `http.Handler`. It must see the full path, so don't strip the prefix.
-</TabItem>
-<TabItem label="Rust">
+</Tab>
+<Tab title="Rust">
 ```rust
 let uploads = Longshore::builder()
     .store(S3Store::new(s3_client, "my-bucket"))
@@ -349,43 +346,43 @@ let uploads = Longshore::builder()
 
 let router = Router::new().nest_service("/api/upload", uploads.clone().into_service());
 ```
-</TabItem>
+</Tab>
 </Tabs>
 
 ## 5. Get the types into your frontend
 
-<Tabs syncKey="server">
-<TabItem label="TypeScript">
+<Tabs sync="server">
+<Tab title="TypeScript">
 Nothing to do. `import type { Uploads }` from the file above. Only types cross over, so no server code reaches the
 browser.
-</TabItem>
-<TabItem label="Python">
+</Tab>
+<Tab title="Python">
 ```bash
 python -m longshore_py schema uploads:uploads > longshore.json
 npx longshore generate longshore.json --out src/uploads.gen.ts
 ```
-</TabItem>
-<TabItem label="Go">
+</Tab>
+<Tab title="Go">
 Call `uploads.WriteSchema(os.Stdout)` from a subcommand of your app, then run:
 
 ```bash
 go run . schema > longshore.json
 npx longshore generate longshore.json --out src/uploads.gen.ts
 ```
-</TabItem>
-<TabItem label="Rust">
+</Tab>
+<Tab title="Rust">
 Call `uploads.write_schema(file)` from a flag or small binary in your app, then run:
 
 ```bash
 npx longshore generate longshore.json --out src/uploads.gen.ts
 ```
-</TabItem>
+</Tab>
 </Tabs>
 
 ## 6. Upload from the browser
 
-<Tabs syncKey="framework">
-<TabItem label="React">
+<Tabs sync="framework">
+<Tab title="React">
 ```tsx title="video-picker.tsx"
 import { createUploadHook } from "longshore/react";
 import type { Uploads } from "@/lib/uploads"; // or "./uploads.gen"
@@ -419,8 +416,8 @@ export function VideoPicker({ projectId }: { projectId: string }) {
   );
 }
 ```
-</TabItem>
-<TabItem label="Vue">
+</Tab>
+<Tab title="Vue">
 ```vue title="VideoPicker.vue"
 <script lang="ts">
 import { createUploadHook } from "longshore/vue";
@@ -455,8 +452,8 @@ async function onPick(event: Event) {
   <p v-if="error" role="alert">{{ error.message }}</p>
 </template>
 ```
-</TabItem>
-<TabItem label="Svelte">
+</Tab>
+<Tab title="Svelte">
 ```svelte title="VideoPicker.svelte"
 <script module lang="ts">
   import { createUploadHook } from "longshore/svelte";
@@ -489,8 +486,8 @@ async function onPick(event: Event) {
 {#if $status === "paused"}<button onclick={resume}>Resume</button>{/if}
 {#if $error}<p role="alert">{$error.message}</p>{/if}
 ```
-</TabItem>
-<TabItem label="Solid">
+</Tab>
+<Tab title="Solid">
 ```tsx title="video-picker.tsx"
 import { createUploadHook } from "longshore/solid";
 import { Show } from "solid-js";
@@ -525,7 +522,7 @@ export function VideoPicker(props: { projectId: string }) {
   );
 }
 ```
-</TabItem>
+</Tab>
 </Tabs>
 
 A Python server's field names stay in snake case, so the call is `upload(file, { project_id: projectId })`.
@@ -535,39 +532,47 @@ A Python server's field names stay in snake case, so the call is `upload(file, {
 Run this every few minutes. It finishes uploads whose tab closed after the last byte, and expires the ones nobody
 touched for a day.
 
-<Tabs syncKey="server">
-<TabItem label="TypeScript">
+<Tabs sync="server">
+<Tab title="TypeScript">
 ```ts
 await uploads.cleanup({ olderThan: "24h" });
 ```
-</TabItem>
-<TabItem label="Python">
+</Tab>
+<Tab title="Python">
 ```python
 await uploads.cleanup(older_than="24h")
 ```
-</TabItem>
-<TabItem label="Go">
+</Tab>
+<Tab title="Go">
 ```go
 result, err := uploads.Cleanup(ctx, 24*time.Hour)
 ```
-</TabItem>
-<TabItem label="Rust">
+</Tab>
+<Tab title="Rust">
 ```rust
 let counts = uploads.cleanup(Duration::from_secs(86_400)).await?;
 ```
-</TabItem>
+</Tab>
 </Tabs>
 
 ## Try it
 
 <Steps>
+<Step>
 
-1. Start an upload of a large file, then turn off your network for a few seconds. It continues when you are back online.
+Start an upload of a large file, then turn off your network for a few seconds. It continues when you are back online.
 
-2. Refresh the page halfway and pick the same file. It continues from the last stored part.
+</Step>
+<Step>
 
-3. Throw an error from `onStored` once. The client tries again and still gets its result.
+Refresh the page halfway and pick the same file. It continues from the last stored part.
 
+</Step>
+<Step>
+
+Throw an error from `onStored` once. The client tries again and still gets its result.
+
+</Step>
 </Steps>
 
-Before you ship, set up the [IAM permissions, lifecycle rule and timeouts](/guides/deploy/).
+Before you ship, set up the [IAM permissions, lifecycle rule and timeouts](/guides/deploy).

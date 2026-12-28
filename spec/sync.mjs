@@ -52,7 +52,6 @@ writeFileSync(
   `---
 title: Protocol
 description: Every request, error code and retry rule that Longshore servers and clients follow.
-editUrl: https://github.com/tbdsux/longshore/edit/main/spec/protocol.md
 ---
 
 ${read("protocol.md").replace(/^# .*\n+/, "")}`,

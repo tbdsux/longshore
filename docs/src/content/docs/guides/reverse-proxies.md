@@ -100,7 +100,7 @@ If you turned on HTTP/2, also set `H2WindowSize 1048576`. It makes uploads faste
 
 The defaults work with chunks of 48 MB:
 
-- **Body size.** The Free and Pro plans allow 100 MB, so keep [`chunkSize`](/guides/client/#options) below that.
+- **Body size.** The Free and Pro plans allow 100 MB, so keep [`chunkSize`](/guides/client#options) below that.
 - **Request Body Buffering.** Leave it at Standard. With Full, Cloudflare holds back each chunk until all of it has arrived.
 - **Time limit.** Cloudflare answers 524 if your app stays silent for 125 seconds. If `onStored` takes longer, the client asks
   again and gets the result once it is ready.
@@ -109,7 +109,7 @@ If your own server also runs nginx or Traefik, that one needs its settings from 
 
 ## Any other proxy
 
-- **Body size.** Allow at least one chunk, so 50 MB. The smallest [`chunkSize`](/guides/client/#options) is 8 MB, so a proxy that
+- **Body size.** Allow at least one chunk, so 50 MB. The smallest [`chunkSize`](/guides/client#options) is 8 MB, so a proxy that
   allows less can't work.
 - **Request buffering.** Turn it off. If you can't, set `chunkSize` to 8 MB, so that a lost connection never costs more than
   that.
@@ -123,12 +123,12 @@ If your own server also runs nginx or Traefik, that one needs its settings from 
 - **Cache.** Leave the upload path out of it. Some caches, such as the one in nginx, turn `HEAD` into `GET`, which your app
   answers with 404.
 
-For load balancers, see also [Timeouts and body limits](/guides/deploy/#timeouts-and-body-limits).
+For load balancers, see also [Timeouts and body limits](/guides/deploy#timeouts-and-body-limits).
 
 You don't need:
 
 - **Sticky sessions.** Progress and locks are in your database, so each request can go to another server. Servers that use
-  the [disk store](/guides/storage/#disk) have to share the directory, and SQLite only works on one machine.
+  the [disk store](/guides/storage#disk) have to share the directory, and SQLite only works on one machine.
 - **`X-Forwarded-*` headers.** Longshore only answers with paths, never with a host or `https`. Your framework may still want
   them, for redirects or its own checks.
 

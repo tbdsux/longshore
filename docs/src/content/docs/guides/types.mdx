@@ -3,12 +3,10 @@ title: Types for the frontend
 description: Get checked route names, inputs and results in TypeScript from a server in any language.
 ---
 
-import { Tabs, TabItem } from "@astrojs/starlight/components";
-
 The client needs one type, `Uploads`. With it, a wrong route name or input doesn't compile, and results are typed.
 
-<Tabs syncKey="server">
-<TabItem label="TypeScript">
+<Tabs sync="server">
+<Tab title="TypeScript">
 Export the type of your server and import it as a type:
 
 ```ts title="lib/uploads.ts"
@@ -20,8 +18,8 @@ import type { Uploads } from "@/lib/uploads";
 ```
 
 Results are typed as they look after JSON, so a `Date` that you return from `onStored` is a `string` in the browser.
-</TabItem>
-<TabItem label="Python">
+</Tab>
+<Tab title="Python">
 Export your Pydantic models, then generate the type:
 
 ```bash
@@ -30,8 +28,8 @@ npx longshore generate longshore.json --out src/uploads.gen.ts
 ```
 
 `uploads:uploads` is the module and the name of your `Longshore` object in it.
-</TabItem>
-<TabItem label="Go">
+</Tab>
+<Tab title="Go">
 Write the schema from your app, for example from a subcommand:
 
 ```go
@@ -50,8 +48,8 @@ npx longshore generate longshore.json --out src/uploads.gen.ts
 ```
 
 Field names come from `json` tags. Nil slices and maps are `null` in JSON, so their types include `null`.
-</TabItem>
-<TabItem label="Rust">
+</Tab>
+<Tab title="Rust">
 Write the schema from your app, for example behind a flag:
 
 ```rust
@@ -68,7 +66,7 @@ npx longshore generate longshore.json --out src/uploads.gen.ts
 ```
 
 Field names are the ones Serde writes.
-</TabItem>
+</Tab>
 </Tabs>
 
 ## Keep it up to date
@@ -80,6 +78,5 @@ npx longshore generate longshore.json --out src/uploads.gen.ts
 git diff --exit-code src/uploads.gen.ts
 ```
 
-:::note
-A type that contains itself, such as a tree, becomes `unknown` where it repeats.
-:::
+> [!NOTE]
+> A type that contains itself, such as a tree, becomes `unknown` where it repeats.

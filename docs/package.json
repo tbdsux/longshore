@@ -3,21 +3,22 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "astro dev",
-    "build": "astro build",
-    "preview": "astro preview",
-    "check": "astro sync && tsc --noEmit"
+    "dev": "docpine dev --port 4321",
+    "build": "docpine build",
+    "preview": "docpine preview",
+    "check": "docpine check && tsc --noEmit"
   },
   "devDependencies": {
-    "starlight-links-validator": "^0.27.2",
+    "@types/react": "^19.3.0",
     "typescript": "^7.1.2"
   },
   "dependencies": {
-    "@astrojs/starlight": "^0.43.4",
+    "@docpine/kit": "^0.1.2",
+    "@docpine/ui": "^0.1.2",
     "@fontsource-variable/archivo": "^5.3.1",
     "@fontsource-variable/atkinson-hyperlegible-mono": "^5.3.1",
     "@fontsource-variable/atkinson-hyperlegible-next": "^5.3.1",
-    "astro": "^7.5.3",
-    "sharp": "^0.35.6"
+    "react": "~19.3.1",
+    "react-dom": "~19.3.1"
   }
 }

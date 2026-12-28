@@ -2,16 +2,22 @@ const PER_CHUNK = 6;
 const SIZE = 500;
 const PART_MS = 90;
 
-class UploadDemo extends HTMLElement {
-  cells = [...this.querySelectorAll<HTMLElement>(".stack i")];
-  log = this.querySelector<HTMLElement>("[data-log]")!;
-  main = this.querySelector<HTMLButtonElement>("[data-main]")!;
-  fail = this.querySelector<HTMLButtonElement>("[data-fail]")!;
+export class UploadDemo extends HTMLElement {
+  cells!: HTMLElement[];
+  log!: HTMLElement;
+  main!: HTMLButtonElement;
+  fail!: HTMLButtonElement;
   stored = 0;
-  cutAt = Number(this.dataset.droppedAt);
+  cutAt!: number;
   failNext = false;
 
   connectedCallback() {
+    // Not in the constructor, because React adds the children and attributes after it creates the element.
+    this.cells = [...this.querySelectorAll<HTMLElement>(".stack i")];
+    this.log = this.querySelector<HTMLElement>("[data-log]")!;
+    this.main = this.querySelector<HTMLButtonElement>("[data-main]")!;
+    this.fail = this.querySelector<HTMLButtonElement>("[data-fail]")!;
+    this.cutAt = Number(this.dataset.droppedAt);
     this.main.addEventListener("click", () => this.act());
     this.fail.addEventListener("click", () => this.armFailure(!this.failNext));
     this.querySelector<HTMLElement>(".buttons")!.hidden = false;

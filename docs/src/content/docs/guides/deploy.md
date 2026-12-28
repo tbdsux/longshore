@@ -7,7 +7,7 @@ This applies to all four servers.
 
 ## Storage permissions
 
-Keep the bucket or container private, whichever [store](/guides/storage/) you use.
+Keep the bucket or container private, whichever [store](/guides/storage) you use.
 
 ### S3
 
@@ -110,7 +110,7 @@ empty blob, which you can delete.
 Schedule it, for example every five minutes. It finishes uploads whose tab closed after the last byte, and expires
 uploads that nobody touched for the time you give. Every process may run it, because each upload is locked first.
 
-See [Schedule cleanup](/guides/cleanup/) for the code in each language.
+See [Schedule cleanup](/guides/cleanup) for the code in each language.
 
 ## Timeouts and body limits
 
@@ -120,15 +120,15 @@ A 48 MB chunk is one request, so limits have to allow for that and not for the w
 | --- | --- | --- | --- |
 | Node `requestTimeout` | 300 s for the whole request | A chunk needs about 1.3 Mbps | Usually nothing. Use smaller chunks for slow networks |
 | Go `http.Server.WriteTimeout` | None | Covers the whole chunk when set | Leave it unset and set `ReadHeaderTimeout` |
-| Longshore, in every language | 512 KB in 60 s | A connection below about 70 kbps can't upload | Nothing. It keeps dead connections from holding an [upload slot](/guides/routes/#upload-limit) |
+| Longshore, in every language | 512 KB in 60 s | A connection below about 70 kbps can't upload | Nothing. It keeps dead connections from holding an [upload slot](/guides/routes#upload-limit) |
 | ALB idle timeout | 60 s without traffic | Stalled chunks are cut, then resumed | Keep `onStored` short, and queue slow work |
-| nginx `client_max_body_size` | 1 MB | Every chunk is refused | Use the [nginx settings](/guides/reverse-proxies/#nginx) |
-| Traefik `readTimeout` | 60 s for the whole request | A chunk needs about 7 Mbps | [Raise it](/guides/reverse-proxies/#traefik) |
+| nginx `client_max_body_size` | 1 MB | Every chunk is refused | Use the [nginx settings](/guides/reverse-proxies#nginx) |
+| Traefik `readTimeout` | 60 s for the whole request | A chunk needs about 7 Mbps | [Raise it](/guides/reverse-proxies#traefik) |
 | Next.js proxy body limit | 10 MB | The route receives part of each chunk | Exclude the upload path from the proxy matcher |
 | SvelteKit `BODY_SIZE_LIMIT` | 512 KB | Nothing is stored | Set it to at least your chunk size, such as `50M` |
 | ECS `stopTimeout` | 30 s | A deploy cuts a chunk, then the client resumes | Nothing |
 
-[Reverse proxies](/guides/reverse-proxies/) has complete settings for nginx, Traefik, Caddy, Apache and Cloudflare.
+[Reverse proxies](/guides/reverse-proxies) has complete settings for nginx, Traefik, Caddy, Apache and Cloudflare.
 
 If `onStored` outlasts the load balancer's timeout, the client asks again and gets the saved result once it is ready.
 
@@ -171,7 +171,7 @@ your own code. sqlx also sends a setting that PgBouncer refuses by default, whic
 [`examples/ecs.yaml`](https://github.com/tbdsux/longshore/blob/main/examples/ecs.yaml) is a CloudFormation template that runs any example image as two Fargate tasks
 behind a load balancer, with the permissions and lifecycle rule above. It expects an existing VPC and Postgres database.
 
-Create the tables first with [`schema.sql`](/reference/database/) and
+Create the tables first with [`schema.sql`](/reference/database) and
 [`app.sql`](https://github.com/tbdsux/longshore/blob/main/examples/app.sql). Then store the database URL and deploy:
 
 ```bash
