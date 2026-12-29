@@ -75,6 +75,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: "rust\nexamples/axum" }
       - run: cargo fmt --check && cargo clippy --all-targets --all-features -- -D warnings && cargo test --all-features
         working-directory: rust
       - name: Each store and state compiles on its own
@@ -106,6 +108,9 @@ jobs:
         with: { node-version: 24, cache: npm }
       - uses: actions/setup-go@v7
         with: { go-version-file: go/go.mod, cache-dependency-path: go/go.sum }
+      - uses: Swatinem/rust-cache@v2
+        if: contains(matrix.servers, 'rust')
+        with: { workspaces: rust }
       - run: pipx install uv
       - run: npm ci
       - run: docker compose --profile ${{ matrix.pair.store }} --profile ${{ matrix.pair.state }} up -d --wait
