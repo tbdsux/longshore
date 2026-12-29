@@ -1,9 +1,12 @@
 name: CI
 
+# Changes to only the docs site run docs.yml and nothing here.
 on:
   push:
     branches: [main]
+    paths-ignore: ["docs/**", wrangler.jsonc]
   pull_request:
+    paths-ignore: ["docs/**", wrangler.jsonc]
 
 permissions:
   contents: read
@@ -33,17 +36,6 @@ jobs:
       - run: npm run check -w longshore-example-hono
       - run: npm run check -w longshore-example-next
       - run: for app in vue svelte solid; do npm run check -w longshore-example-$app; done
-
-  docs:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with: { node-version: 24, cache: npm }
-      - run: npm ci
-      - run: npm run check -w longshore-docs
-      # Also fails on broken links.
-      - run: npm run build -w longshore-docs
 
   go:
     runs-on: ubuntu-latest
