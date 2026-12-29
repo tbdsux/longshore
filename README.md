@@ -71,6 +71,7 @@ about 8 MB.
 - [Reverse proxies](https://longshore.tbdh.dev/guides/reverse-proxies/): nginx, Traefik, Caddy, Apache and Cloudflare
 - [Protocol](spec/protocol.md): every request, error code and retry rule
 - [Examples](examples/README.md): Hono, FastAPI, Go and Axum servers, and Next.js, Vue, Svelte and Solid apps
+- [Changelog](CHANGELOG.md): what changed in each version
 
 ## Development
 

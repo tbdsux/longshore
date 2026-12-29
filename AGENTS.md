@@ -207,4 +207,4 @@ Code samples in the docs and READMEs follow this too, but no linter checks them.
 - **npm workspaces:** a new one must also be added to both stages of `examples/hono-ecs/Dockerfile`. `vue-tsc` can't run on
   TypeScript 7, so `examples/vue-app` uses 6. The override in the root `package.json` keeps the two versions apart.
 - **Versions:** all packages share one version number, in `js/package.json`, `python/pyproject.toml` and `rust/Cargo.toml`.
-  Go uses tags such as `go/v0.1.0`.
+  Go uses tags such as `go/v0.1.0`. Changes that users notice go in `CHANGELOG.md`.
