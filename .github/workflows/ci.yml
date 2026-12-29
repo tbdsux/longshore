@@ -1,12 +1,12 @@
 name: CI
 
-# Changes to only the docs site run docs.yml and nothing here.
+# Changes to only the docs site or the Markdown files in the root run docs.yml and nothing here.
 on:
   push:
     branches: [main]
-    paths-ignore: ["docs/**", wrangler.jsonc]
+    paths-ignore: ["docs/**", "*.md", wrangler.jsonc]
   pull_request:
-    paths-ignore: ["docs/**", wrangler.jsonc]
+    paths-ignore: ["docs/**", "*.md", wrangler.jsonc]
 
 permissions:
   contents: read

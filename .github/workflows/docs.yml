@@ -1,6 +1,6 @@
 name: Docs
 
-# Runs on every change, because ci.yml skips the ones that only touch the docs site.
+# Runs on every change, because ci.yml skips the ones that only touch the docs site or the Markdown files in the root.
 on:
   push:
     branches: [main]
