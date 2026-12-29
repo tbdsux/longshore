@@ -2,7 +2,7 @@ import { defineConfig, type Plugin } from "@docpine/kit";
 
 const repo = "https://github.com/tbdsux/longshore";
 
-// Cloudflare Pages has each page at an address with a slash at the end, and would redirect Docpine's links there first.
+// Cloudflare has each page at an address with a slash at the end, and would redirect Docpine's links there first.
 const servePagesWithoutSlash: Plugin = {
   name: "serve-pages-without-slash",
   setup: ({ pages }) => ({
