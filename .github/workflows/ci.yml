@@ -83,37 +83,23 @@ jobs:
       - run: cargo clippy -- -D warnings
         working-directory: examples/axum
 
+  # Stores and states don't depend on each other, so one run tests one of each.
   conformance:
+    name: conformance (${{ matrix.pair.store }}, ${{ matrix.pair.state }}, ${{ matrix.servers }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        store: [s3, gcs, azure, dropbox, disk]
-        state: [postgres]
+        pair:
+          - { store: s3, state: postgres }
+          - { store: gcs, state: redis }
+          - { store: azure, state: mysql }
+          - { store: dropbox, state: mongodb }
+          - { store: disk, state: sqlite }
         servers: [js, go, python, rust, js go python rust]
         include:
-          - { store: s3, state: postgres, servers: express fastify }
-          - { store: s3, state: redis, servers: js }
-          - { store: s3, state: redis, servers: go }
-          - { store: s3, state: redis, servers: python }
-          - { store: s3, state: redis, servers: rust }
-          - { store: s3, state: redis, servers: js go python rust }
-          - { store: s3, state: valkey, servers: js go python rust }
-          - { store: s3, state: mysql, servers: js }
-          - { store: s3, state: mysql, servers: go }
-          - { store: s3, state: mysql, servers: python }
-          - { store: s3, state: mysql, servers: rust }
-          - { store: s3, state: mysql, servers: js go python rust }
-          - { store: s3, state: sqlite, servers: js }
-          - { store: s3, state: sqlite, servers: go }
-          - { store: s3, state: sqlite, servers: python }
-          - { store: s3, state: sqlite, servers: rust }
-          - { store: s3, state: sqlite, servers: js go python rust }
-          - { store: s3, state: mongodb, servers: js }
-          - { store: s3, state: mongodb, servers: go }
-          - { store: s3, state: mongodb, servers: python }
-          - { store: s3, state: mongodb, servers: rust }
-          - { store: s3, state: mongodb, servers: js go python rust }
+          - { pair: { store: s3, state: postgres }, servers: express fastify }
+          - { pair: { store: s3, state: valkey }, servers: js go python rust }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -122,9 +108,9 @@ jobs:
         with: { go-version-file: go/go.mod, cache-dependency-path: go/go.sum }
       - run: pipx install uv
       - run: npm ci
-      - run: docker compose --profile ${{ matrix.store }} --profile ${{ matrix.state }} up -d --wait
+      - run: docker compose --profile ${{ matrix.pair.store }} --profile ${{ matrix.pair.state }} up -d --wait
       - run: npm run conformance -- ${{ matrix.servers }}
-        env: { STORE: "${{ matrix.store }}", STATE: "${{ matrix.state }}" }
+        env: { STORE: "${{ matrix.pair.store }}", STATE: "${{ matrix.pair.state }}" }
 
   state:
     runs-on: ubuntu-latest
