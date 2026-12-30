@@ -100,8 +100,12 @@ async function answer(s3: S3Client, req: http.IncomingMessage, body: Buffer): Pr
 /** Starts the server, and writes credentials to `directory` that get their token from it. */
 export async function startGcs(s3: S3Client, directory: string) {
   const server = http.createServer(async (req, res) => {
-    const body = Buffer.concat(await req.toArray());
-    const { status = 200, headers, body: text = "" } = await answer(s3, req, body).catch((error): Reply => ({
+    // A server that is killed takes its connection with it.
+    const chunks = await req.toArray().catch(() => undefined);
+
+    if (!chunks) return;
+
+    const { status = 200, headers, body: text = "" } = await answer(s3, req, Buffer.concat(chunks)).catch((error): Reply => ({
       status: error.$metadata?.httpStatusCode ?? 500,
       body: `<?xml version='1.0' encoding='UTF-8'?><Error><Code>${error.name}</Code></Error>`,
     }));
